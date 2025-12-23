@@ -1,0 +1,9 @@
+*.pth
+exp1/data/
+exp1/__pycache__/
+exp2/__pycache__/
+exp3/__pycache__/
+
+exp1/results/training_results.txt
+
+constructions.md
