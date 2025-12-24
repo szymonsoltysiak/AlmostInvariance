@@ -41,7 +41,7 @@ def run_visualization():
     
     plt.subplot(1, 2, 1)
     plt.scatter(angles_deg, y_a, s=2, label='Model A (ReLU)', color='blue')
-    plt.title("Model A: Discontinuous (Sawtooth)")
+    plt.title("Model A: Discontinuous")
     plt.xlabel("Input Rotation (Deg)")
     plt.ylabel("Canonical Orientation (Mod 120)")
     plt.grid(True, alpha=0.3)
@@ -49,7 +49,7 @@ def run_visualization():
     
     plt.subplot(1, 2, 2)
     plt.scatter(angles_deg, y_b, s=2, label='Model B (Smooth+Reg)', color='red')
-    plt.title("Model B: Forced Continuous (Failure)")
+    plt.title("Model B: Forced Continuous")
     plt.xlabel("Input Rotation (Deg)")
     plt.ylabel("Canonical Orientation (Mod 120)")
     plt.grid(True, alpha=0.3)
