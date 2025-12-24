@@ -1,9 +1,9 @@
 import torch
 import numpy as np
 import matplotlib.pyplot as plt
-from models import PointNetReg
-from pca_method import get_pca_orientation
-from utils import compute_rotation_matrix_from_ortho6d, geodesic_distance
+from common.models import PointNetReg
+from common.pca_method import get_pca_orientation
+from common.utils import compute_rotation_matrix_from_ortho6d, geodesic_distance
 
 def run_stress_test():
     print("--- EXPERIMENT 3 ---")
@@ -25,10 +25,9 @@ def run_stress_test():
 
     model = PointNetReg().to(device)
     try:
-        model.load_state_dict(torch.load("pointnet_slice.pth"))
-        print("Successfully loaded 'pointnet_slice.pth'")
+        model.load_state_dict(torch.load("exp3/pointnet_slice.pth"))
     except FileNotFoundError:
-        print("ERROR: Run 'solve.py' first to generate weights!")
+        print("ERROR: Run 'train.py' first to generate weights!")
         return
     model.eval()
 

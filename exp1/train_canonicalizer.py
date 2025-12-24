@@ -7,8 +7,9 @@ import torchvision.transforms.functional as TF
 import numpy as np
 import os
 import argparse
-from models import ScaledSpecNormConv2d, Canonicalizer, EarlyStopping
-from rotated_mnist import RotatedMNIST
+from common.models import ScaledSpecNormConv2d, CanonicalizerImage as Canonicalizer
+from common.utils import EarlyStopping
+from common.datasets import RotatedMNIST
 
 DEVICE = 'cuda' if torch.cuda.is_available() else 'cpu'
 if DEVICE=='cuda':

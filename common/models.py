@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+# --- EXP1: SimpleClassifier ---
 class SimpleClassifier(nn.Module):
     def __init__(self):
         super().__init__()
@@ -15,10 +16,10 @@ class SimpleClassifier(nn.Module):
             nn.Dropout(0.5),
             nn.Linear(128, 10)
         )
-
     def forward(self, x):
         return self.net(x)
 
+# --- EXP1: ScaledSpecNormConv2d ---
 class ScaledSpecNormConv2d(nn.Module):
     def __init__(self, in_channels, out_channels, kernel_size, stride=1, padding=0, alpha=1.0):
         super().__init__()
@@ -31,7 +32,8 @@ class ScaledSpecNormConv2d(nn.Module):
         if self.alpha is not None: out = out * self.alpha 
         return out
 
-class Canonicalizer(nn.Module):
+# --- EXP1: Canonicalizer (image) ---
+class CanonicalizerImage(nn.Module):
     def __init__(self, alpha=None):
         super().__init__()
         self.alpha = alpha
@@ -43,7 +45,6 @@ class Canonicalizer(nn.Module):
         self.dec1 = nn.ConvTranspose2d(64, 32, 3, 2, 1, output_padding=1)
         self.dec2 = nn.ConvTranspose2d(32, 1, 3, 2, 1, output_padding=1)
         self.sigmoid = nn.Sigmoid()
-
     def forward(self, x):
         x = torch.relu(self.enc1(x))
         x = torch.relu(self.enc2(x))
@@ -54,24 +55,50 @@ class Canonicalizer(nn.Module):
         x = torch.relu(self.dec1(x_neck))
         return self.sigmoid(self.dec2(x))
 
-class EarlyStopping:
-    def __init__(self, patience=5, min_delta=0):
-        self.patience = patience
-        self.min_delta = min_delta
-        self.counter = 0
-        self.best_loss = None
-        self.early_stop = False
-
-    def __call__(self, val_loss):
-        if self.best_loss is None:
-            self.best_loss = val_loss
-            return True 
-        elif val_loss > self.best_loss - self.min_delta:
-            self.counter += 1
-            if self.counter >= self.patience:
-                self.early_stop = True
-            return False 
+# --- EXP2: Canonicalizer (triangle) ---
+class CanonicalizerTriangle(nn.Module):
+    def __init__(self, mode='discontinuous'):
+        super().__init__()
+        if mode == 'discontinuous':
+            self.act = nn.ReLU()
         else:
-            self.best_loss = val_loss
-            self.counter = 0
-            return True 
+            self.act = nn.Tanh()
+        self.net = nn.Sequential(
+            nn.Linear(6, 64),
+            self.act,
+            nn.Linear(64, 64),
+            self.act,
+            nn.Linear(64, 64),
+            self.act
+        )
+        self.head = nn.Linear(64, 2)
+    def forward(self, x):
+        feats = self.net(x)
+        raw_vec = self.head(feats)
+        norm = torch.norm(raw_vec, dim=1, keepdim=True) + 1e-8
+        return raw_vec / norm
+    def get_angle(self, x):
+        vec = self.forward(x)
+        return torch.atan2(vec[:, 1], vec[:, 0])
+
+# --- EXP3: PointNetReg ---
+class PointNetReg(nn.Module):
+    def __init__(self):
+        super(PointNetReg, self).__init__()
+        self.conv1 = nn.Conv1d(3, 64, 1)
+        self.conv2 = nn.Conv1d(64, 128, 1)
+        self.conv3 = nn.Conv1d(128, 1024, 1)
+        self.fc1 = nn.Linear(1024, 512)
+        self.fc2 = nn.Linear(512, 256)
+        self.fc3 = nn.Linear(256, 6) 
+    def forward(self, x):
+        x = x.transpose(2, 1)
+        x = F.relu(self.conv1(x))
+        x = F.relu(self.conv2(x))
+        x = F.relu(self.conv3(x))
+        x = torch.max(x, 2, keepdim=True)[0]
+        x = x.view(-1, 1024)
+        x = F.relu(self.fc1(x))
+        x = F.relu(self.fc2(x))
+        x = self.fc3(x) 
+        return x

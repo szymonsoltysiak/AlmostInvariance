@@ -1,8 +1,8 @@
 import torch
 import numpy as np
 import matplotlib.pyplot as plt
-from geometry import get_reference_triangle, apply_rotation_to_flat
-from models import Canonicalizer
+from common.datasets import get_reference_triangle, apply_rotation_to_flat
+from common.models import CanonicalizerTriangle as Canonicalizer
 import os
 
 def load_model(mode, filename):
@@ -16,8 +16,8 @@ def load_model(mode, filename):
     return model
 
 def run_visualization():
-    model_a = load_model('discontinuous', 'models/model_a.pth')
-    model_b = load_model('continuous', 'models/model_b.pth')
+    model_a = load_model('discontinuous', 'exp2/models/model_a.pth')
+    model_b = load_model('continuous', 'exp2/models/model_b.pth')
     
     ref = get_reference_triangle()
     angles_deg = np.linspace(0, 360, 360)

@@ -1,9 +1,9 @@
 import torch
 import numpy as np
 import matplotlib.pyplot as plt
-from models import PointNetReg
+from common.models import PointNetReg
 from pca_method import get_pca_orientation
-from utils import compute_rotation_matrix_from_ortho6d, geodesic_distance
+from common.utils import compute_rotation_matrix_from_ortho6d, geodesic_distance
 
 def run_inference_batched(model, data, batch_size=32):
     """

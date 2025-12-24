@@ -3,7 +3,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
 import numpy as np
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import DataLoader, Dataset
+from common.models import PointNetReg
+from common.datasets import TripodDataset
+from common.utils import compute_rotation_matrix_from_ortho6d, cosine_distance_loss
 
 def compute_rotation_matrix_from_ortho6d(ortho6d):
     x_raw = ortho6d[:, 0:3]
@@ -65,35 +68,6 @@ class TripodDataset(Dataset):
         
         return points_rotated, target_rotation
 
-class PointNetReg(nn.Module):
-    def __init__(self):
-        super(PointNetReg, self).__init__()
-        self.conv1 = nn.Conv1d(3, 64, 1)
-        self.conv2 = nn.Conv1d(64, 128, 1)
-        self.conv3 = nn.Conv1d(128, 1024, 1)
-        
-        self.fc1 = nn.Linear(1024, 512)
-        self.fc2 = nn.Linear(512, 256)
-        self.fc3 = nn.Linear(256, 6) 
-        
-        nn.init.normal_(self.fc3.weight, mean=0.0, std=0.001)
-        nn.init.zeros_(self.fc3.bias)
-        with torch.no_grad():
-            self.fc3.bias[0] = 1.0 
-            self.fc3.bias[4] = 1.0
-
-    def forward(self, x):
-        x = x.transpose(2, 1)
-        x = F.relu(self.conv1(x))
-        x = F.relu(self.conv2(x))
-        x = F.relu(self.conv3(x))
-        x = torch.max(x, 2, keepdim=True)[0]
-        x = x.view(-1, 1024)
-        x = F.relu(self.fc1(x))
-        x = F.relu(self.fc2(x))
-        x = self.fc3(x) 
-        return x
-
 def train():
     print("--- TRAINING POINTNET REGRESSOR ---")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -125,7 +99,7 @@ def train():
         
         if avg_loss < 0.05:
             print("Final loss threshold reached, stopping training.")
-            torch.save(model.state_dict(), "pointnet_slice.pth")
+            torch.save(model.state_dict(), "exp3/pointnet_slice.pth")
             break
 
 if __name__ == "__main__":

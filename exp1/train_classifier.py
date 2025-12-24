@@ -5,7 +5,7 @@ from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 import os
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
-from models import SimpleClassifier
+from common.models import SimpleClassifier
 
 def train_and_save():
     device = 'cuda' if torch.cuda.is_available() else 'cpu'

@@ -6,12 +6,12 @@ import torchvision.transforms.functional as TF
 import numpy as np
 import os
 import glob
-from models import SimpleClassifier, Canonicalizer
-from rotated_mnist import RotatedMNIST
+from common.models import SimpleClassifier, CanonicalizerImage as Canonicalizer
+from common.datasets import RotatedMNIST
 
 # Settings
 DEVICE = 'cuda' if torch.cuda.is_available() else 'cpu'
-CLASSIFIER_PATH = 'models/mnist_classifier.pth'
+CLASSIFIER_PATH = 'exp1/models/mnist_classifier.pth'
 
 def load_classifier():
     if not os.path.exists(CLASSIFIER_PATH):
@@ -40,8 +40,9 @@ def run_evaluation():
     test_loader = DataLoader(RotatedMNIST(train=False), batch_size=64, shuffle=False)
     criterion = nn.MSELoss()
     
-    model_files = glob.glob("models/alpha_*.pth") + glob.glob("models/alpha_unbounded.pth")
+    model_files = glob.glob("exp1/models/alpha_*.pth") + glob.glob("exp1/models/alpha_unbounded.pth")
     results = {}
+    lip_scores_dict = {eps: [] for eps in [1e-3, 1e-2, 1e-1]}
 
     for path in model_files:
         filename = os.path.basename(path)
@@ -64,7 +65,6 @@ def run_evaluation():
         model.eval()
 
         mse_scores = []
-        lip_scores_dict = {eps: [] for eps in [1e-3, 1e-2, 1e-1]}
         correct_class = 0
         total_samples = 0
 
