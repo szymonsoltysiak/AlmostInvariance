@@ -1,8 +1,11 @@
 *.pth
-exp1/data/
+data/
+
+common/__pycache__/
 exp1/__pycache__/
 exp2/__pycache__/
 exp3/__pycache__/
+exp3_2/__pycache__/
 
 exp1/results/training_results.txt
 
