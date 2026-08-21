@@ -7,6 +7,37 @@ This repository contains the code and experimental results validating the theore
 
 ---
 
+## `stabench`: the stability benchmark framework
+
+The reproducible benchmark specified in `EXPERIMENTS_PLAN.md` is implemented in
+the **`stabench/`** package. It measures how canonicalization methods trade
+invariance, orbit fidelity, stability, frame rigidity, uncertainty, task
+performance and compute across `SO(2)`, `Cₙ`, `SO(3)` and `Sₙ`.
+
+```bash
+# one-time setup
+uv venv .venv && source .venv/bin/activate
+uv pip install -r requirements.txt
+python -m pytest                       # 61 unit/property/integration/regression tests
+
+# run benchmarks (no downloads needed for phases 0,1,2,6)
+python -m stabench.run phase1-all      # synthetic Pareto benchmark (SO2/SO3/C3/S6)
+python -m stabench.run phase2          # loop / holonomy suite
+python -m stabench.run phase0          # audit of the legacy experiments below
+python -m stabench.run phase6          # temporal consistency
+# or: make benchmark
+```
+
+Results (manifest, per-example + aggregate metrics, figures, `REPORT.md`) land in
+`runs/<name>-<timestamp>/`. See **`RESULTS.md`** for a written summary of every
+experiment and its findings, **`stabench/README.md`** for full usage, and
+**`stabench/PLAN_COVERAGE.md`** for the point-by-point mapping to the plan.
+
+The four experiments below are the original prototypes; `stabench` Phase 0 wraps
+and re-measures them with the corrected metric suite.
+
+---
+
 ## Experiment 1: The Stability-Accuracy Trade-off
 **Objective:** Investigate how model stability (Lipshitz constraints) affects the ability to canonicalize Rotated MNIST digits.
 

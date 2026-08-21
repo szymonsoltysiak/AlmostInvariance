@@ -1,11 +1,11 @@
 *.pth
 data/
+.venv/
+runs/
+*.egg-info/
+.pytest_cache/
 
-common/__pycache__/
-exp1/__pycache__/
-exp2/__pycache__/
-exp3/__pycache__/
-exp3_2/__pycache__/
+__pycache__/
 
 exp1/results/training_results.txt
 
