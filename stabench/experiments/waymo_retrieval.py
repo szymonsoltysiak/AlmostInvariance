@@ -121,6 +121,33 @@ def _load_split(cache_dir, min_points, min_track_length, train_frac, seed):
     return out, len(logs)
 
 
+def _channel_decomposition(correct, s_yaw, s_sign, near=0.05, far=0.2):
+    """Recall@1 in each of the four channel regions (plan §14).
+
+    Vehicles sit near the sign stratum far more often than the eigengap
+    stratum, so pooling both into one "near" bucket would average a populated
+    region with an almost empty one.  Regions are reported with their counts so
+    a thin cell is visible rather than quoted as if it were solid.
+    """
+    regions = {
+        "near_eigengap_only": (s_yaw < near) & (s_sign > far),
+        "near_sign_only": (s_sign < near) & (s_yaw > far),
+        "near_both": (s_yaw < near) & (s_sign < near),
+        "far_from_both": (s_yaw > far) & (s_sign > far),
+    }
+    out = {}
+    for name, m in regions.items():
+        out[name] = {"n": int(m.sum()),
+                     "recall1": float(correct[m].mean()) if m.sum() else float("nan"),
+                     "sufficient_sample": bool(m.sum() >= 30)}
+    base = out["far_from_both"]["recall1"]
+    for name in regions:
+        r = out[name]["recall1"]
+        out[name]["ratio_to_far"] = (r / base if base and np.isfinite(base)
+                                     and np.isfinite(r) else float("nan"))
+    return out
+
+
 def _sample_pairs(tracks, meta, n_pairs, min_gap, rng):
     """Query/positive index pairs from the same track, at least ``min_gap`` frames
     apart in time (so a positive is never a near-duplicate neighbouring frame)."""
@@ -391,6 +418,11 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
             "recall1_far_sigma_sign": (float(rm["recall1"][far].mean())
                                        if far.any() else float("nan")),
             "n_near_sigma": int(near.sum()), "n_far_sigma": int(far.sum()),
+            # §14: the near region split by WHICH channel is close, because
+            # the two strata are populated very differently and a single
+            # "near Sigma" bucket would blend them.
+            "channel_decomposition": _channel_decomposition(
+                rm["recall1"], qs_yaw, qs_sign),
             "recall1_bins_s_sign": conditioned_bins(qs_sign, rm["recall1"],
                                                     n_bins=8, mode="log",
                                                     quantiles=(0.5,)),
@@ -411,6 +443,76 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         print(f"    R@1 {entry['recall1']:.4f} R@5 {entry['recall5']:.4f} "
               f"mAP {entry['mAP']:.4f} | near-Sigma {entry['recall1_near_sigma_sign']:.4f} "
               f"far {entry['recall1_far_sigma_sign']:.4f}", flush=True)
+
+    # ---- §15: is the relaxation's task penalty CONCENTRATED? -----------
+    # Delta_task(B) = R@1_relaxed(B) - R@1_hard(B) across degeneracy bins.  If
+    # relaxation merely costs accuracy uniformly, this is flat; if the cost is
+    # the price of the collapse, it deepens exactly where the frame collapses.
+    localisation = {}
+    base_name = "hard-pca" if "hard-pca" in r1_by_method else None
+    if base_name:
+        b_r1, b_qi = r1_by_method[base_name]
+        for name, (r1, qi) in r1_by_method.items():
+            if name == base_name:
+                continue
+            m = min(r1.size, b_r1.size)
+            if not np.array_equal(qi[:m], b_qi[:m]):
+                continue
+            delta = r1[:m] - b_r1[:m]
+            qs = s_sign[qi[:m]]
+            qy = s_yaw[qi[:m]]
+            localisation[name] = {
+                "delta_task_bins_s_sign": conditioned_bins(
+                    qs, delta, n_bins=8, mode="log", quantiles=(0.5,)),
+                "delta_task_bins_s_yaw": conditioned_bins(
+                    qy, delta, n_bins=8, mode="log", quantiles=(0.5,)),
+                "delta_task_near_s_sign": float(delta[qs < 0.05].mean())
+                if (qs < 0.05).any() else float("nan"),
+                "delta_task_far_s_sign": float(delta[qs > 0.2].mean())
+                if (qs > 0.2).any() else float("nan"),
+                "spearman(delta_task, s_sign)": spearman_ci(
+                    qs, delta, n_boot=300, seed=seed),
+            }
+        results["_task_penalty_localisation"] = localisation
+
+    # ---- §15: connect geometric collapse to information loss -----------
+    # For each relaxed method, sigma_min of the frame against whether that
+    # query was retrieved correctly.  This links the collapse directly to the
+    # lost information rather than inferring the link.
+    collapse = {}
+    for name in list(r1_by_method):
+        if "relaxed" not in name:
+            continue
+        try:
+            mdl = build(name)
+        except Exception:
+            continue
+        meth = mdl.method
+        smins = []
+        with torch.no_grad():
+            for s0 in range(0, len(te["clouds"]), 512):
+                xb = batch_observations(te["clouds"][s0:s0 + 512], n_points,
+                                        device=device, seed=seed)
+                o = meth(xb)
+                from ..metrics import frame_rigidity
+                smins.append(frame_rigidity(o.frame)["sigma_min"].cpu().numpy())
+        sm = np.concatenate(smins)
+        r1, qi = r1_by_method[name]
+        smq = sm[qi[:r1.size]]
+        collapse[name] = {
+            "recall1_when_collapsed": float(r1[smq < 0.1].mean())
+            if (smq < 0.1).any() else float("nan"),
+            "recall1_when_rigid": float(r1[smq > 0.9].mean())
+            if (smq > 0.9).any() else float("nan"),
+            "n_collapsed": int((smq < 0.1).sum()),
+            "n_rigid": int((smq > 0.9).sum()),
+            "recall1_bins_sigma_min": conditioned_bins(
+                smq, r1, n_bins=6, mode="quantile", quantiles=(0.5,)),
+            "spearman(sigma_min, correct)": spearman_ci(smq, r1, n_boot=300,
+                                                        seed=seed),
+        }
+    if collapse:
+        results["_collapse_vs_retrieval"] = collapse
 
     # paired comparisons on the SAME queries (plan §20)
     paired = {}
@@ -465,6 +567,41 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                        f"[{v['ci95'][0]:+.4f}, {v['ci95'][1]:+.4f}] | "
                        f"{v['p_bootstrap']:.3f} |")
 
+    ch_rows = ["| method | near eigengap only | near sign only | near both | "
+               "far from both |", "|---|---|---|---|---|"]
+    for k, v in ok.items():
+        cd = v.get("channel_decomposition", {})
+        if not cd:
+            continue
+        cells = []
+        for reg in ("near_eigengap_only", "near_sign_only", "near_both",
+                    "far_from_both"):
+            c = cd.get(reg, {})
+            mark = "" if c.get("sufficient_sample") else " *"
+            cells.append(f"{c.get('recall1', float('nan')):.4f} "
+                         f"(n={c.get('n', 0)}){mark}")
+        ch_rows.append(f"| {k} | " + " | ".join(cells) + " |")
+
+    loc = results.get("_task_penalty_localisation", {})
+    loc_rows = ["| method | $\\Delta$R@1 near sign stratum | "
+                "$\\Delta$R@1 far from it | $\\rho(\\Delta$R@1$, s_{sign})$ |",
+                "|---|---|---|---|"]
+    for k, v in loc.items():
+        loc_rows.append(
+            f"| {k} | {v['delta_task_near_s_sign']:+.4f} | "
+            f"{v['delta_task_far_s_sign']:+.4f} | "
+            f"{v['spearman(delta_task, s_sign)']['spearman']:+.3f} |")
+
+    col = results.get("_collapse_vs_retrieval", {})
+    col_rows = ["| method | R@1 when collapsed ($\\sigma_{min}<0.1$) | "
+                "R@1 when rigid ($\\sigma_{min}>0.9$) | n collapsed | n rigid |",
+                "|---|---|---|---|---|"]
+    for k, v in col.items():
+        col_rows.append(
+            f"| {k} | {v['recall1_when_collapsed']:.4f} | "
+            f"{v['recall1_when_rigid']:.4f} | {v['n_collapsed']} | "
+            f"{v['n_rigid']} |")
+
     body = (
         f"Same-object retrieval on {len(te['clouds']):,} held-out observations "
         f"({results.get('_data', {})}) from "
@@ -477,7 +614,23 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         "the stratum real vehicles actually approach.\n\n" + "\n".join(rows) +
         ("\n\n### Paired comparisons on identical queries (plan §20)\n\n"
          + "\n".join(pr_rows) if paired else "") +
-        "\n\n### What to read from this\n\n"
+        "\n\n### Near region split by channel (§14)\n\n"
+        "Vehicles sit near the sign stratum far more often than near the "
+        "eigengap stratum, so a single 'near $\\Sigma$' bucket would average a "
+        "populated region with a nearly empty one. Cells marked `*` have fewer "
+        "than 30 queries and should not be read as solid.\n\n"
+        + "\n".join(ch_rows) +
+        ("\n\n### Is the relaxation penalty concentrated? (§15)\n\n"
+         "$\\Delta$R@1 is measured against the hard selector on identical "
+         "queries. A uniform accuracy cost would be flat across degeneracy; a "
+         "cost that is the price of collapse deepens where the frame "
+         "collapses.\n\n" + "\n".join(loc_rows) if len(loc_rows) > 2 else "")
+        + ("\n\n### Geometric collapse against information loss (§15)\n\n"
+           "$\\sigma_{min}$ of the relaxed frame on each query, against whether "
+           "that query was retrieved correctly. This links the collapse "
+           "directly to the lost information rather than inferring the "
+           "link.\n\n" + "\n".join(col_rows) if len(col_rows) > 2 else "")
+        + "\n\n### What to read from this\n\n"
         "The question is not which method wins overall but whether stability is "
         "bought with identity: a relaxed frame with a large cutoff, and "
         "coordinate group averaging, should show the largest drop in Recall@1 "
