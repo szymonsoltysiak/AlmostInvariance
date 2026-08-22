@@ -1,0 +1,208 @@
+"""End-to-end smoke tests for the ICLR experiment runners.
+
+Each test runs the real runner in ``quick`` mode against the real cached data
+and asserts on the *structure and sanity* of the saved results -- that the
+manifest records provenance, that per-example arrays are retained, that
+degeneracy scores are in range, and that reported fractions are consistent with
+their counts.  This is what catches a pipeline regression that unit tests on
+individual functions would miss.
+
+They skip cleanly when the datasets are absent, so a fresh checkout still has a
+green suite.
+"""
+import glob
+import json
+import os
+
+import numpy as np
+import pytest
+
+DATA = os.environ.get("STABENCH_DATA", "data")
+WAYMO_CACHE = os.path.join(DATA, "cache", "waymo-2.0.1-validation-vehicle")
+SPICE_MAIN = os.path.join(DATA, "spice", "SPICE-2.0.1.hdf5")
+
+has_waymo = bool(glob.glob(os.path.join(WAYMO_CACHE, "*.npz")))
+has_spice = os.path.exists(SPICE_MAIN)
+needs_waymo = pytest.mark.skipif(not has_waymo, reason="Waymo cache not built")
+needs_spice = pytest.mark.skipif(not has_spice, reason="SPICE not downloaded")
+
+
+def _results(run_dir, fname):
+    with open(os.path.join(run_dir, fname)) as f:
+        return json.load(f)
+
+
+def _check_manifest(run_dir):
+    """Every run must be traceable: config, seed, git commit, environment."""
+    with open(os.path.join(run_dir, "manifest.json")) as f:
+        m = json.load(f)
+    assert m["config"] and "seed" in m
+    assert "commit" in m["git"] and "dirty" in m["git"]
+    assert m["env"]["torch"] and "command" in m
+    return m
+
+
+@needs_waymo
+def test_waymo_population_quick(tmp_path):
+    from stabench.experiments import waymo_population as W
+    d = W.run(quick=True, out_root=str(tmp_path), max_observations=2500)
+    r = _results(d, "waymo_population.json")
+    _check_manifest(d)
+
+    assert r["data"]["n_observations_scored"] > 0
+    assert r["data"]["n_tracks"] > 0
+    # threshold sweeps must be monotone and internally consistent
+    for key in ("threshold_sweep_s_yaw", "threshold_sweep_s_sign",
+                "threshold_sweep_s_joint"):
+        fr = [row["fraction_below"] for row in r[key]]
+        assert fr == sorted(fr)
+        for row in r[key]:
+            assert row["n_below"] == pytest.approx(
+                row["fraction_below"] * row["n_total"], abs=1)
+    # s_joint is the min of the two channels, so it can never be larger
+    for a, b in zip(r["threshold_sweep_s_joint"], r["threshold_sweep_s_yaw"]):
+        assert a["fraction_below"] >= b["fraction_below"] - 1e-9
+    # per-track minimum must be at least as likely to be small as per-frame
+    for a, b in zip(r["per_track_minimum"]["threshold_sweep"],
+                    r["threshold_sweep_s_yaw"]):
+        assert a["fraction_below"] >= b["fraction_below"] - 1e-9
+    # clustered CI must bracket the point estimate and count tracks not frames
+    ci = r["frac_below_0.02_ci_track_clustered"]
+    assert ci["ci95"][0] <= ci["mean"] <= ci["ci95"][1]
+    assert 0 < ci["n_groups"] <= r["data"]["n_tracks"]
+
+    z = np.load(os.path.join(d, "per_example", "waymo_scores.npz"))
+    for k in ("s_yaw", "s_sign", "s_joint"):
+        v = z[k]
+        assert v.size == r["data"]["n_observations_scored"]
+        assert np.all((v >= 0) & (v <= 1))
+    assert z["track_id"].size == z["s_yaw"].size
+
+
+@needs_waymo
+def test_waymo_sensitivity_quick(tmp_path):
+    from stabench.experiments import waymo_sensitivity as W
+    d = W.run(quick=True, out_root=str(tmp_path), max_observations=192)
+    r = _results(d, "waymo_sensitivity.json")
+    _check_manifest(d)
+    ms = {k: v for k, v in r["methods"].items() if not k.startswith("_")}
+    assert ms
+    for name, e in ms.items():
+        rkey = next(k for k in e if k.startswith("r="))
+        m = e[rkey]
+        # quantiles must be ordered, and every channel conditioned on
+        assert m["median"] <= m["p95"] <= m["p99"] <= m["max"] + 1e-9
+        assert {"s_yaw", "s_sign", "s_joint"} <= set(m["channels"])
+        for c in m["channels"].values():
+            assert -1.0 <= c["spearman_with_inv_s"]["spearman"] <= 1.0
+    # no-canon is the stability reference: its sensitivity should be ~1
+    if "no-canon" in ms:
+        rkey = next(k for k in ms["no-canon"] if k.startswith("r="))
+        assert ms["no-canon"][rkey]["median"] == pytest.approx(1.0, abs=0.2)
+    assert "_restart_convergence" in r["methods"]
+
+
+@needs_waymo
+def test_waymo_temporal_quick(tmp_path):
+    from stabench.experiments import waymo_temporal as W
+    d = W.run(quick=True, out_root=str(tmp_path), max_tracks=40,
+              n_case_studies=2)
+    r = _results(d, "waymo_temporal.json")
+    _check_manifest(d)
+    assert r["data"]["n_tracks"] > 0 and r["data"]["n_steps"] > 0
+    hard = r["yaw-hard-pca"]
+    # a wrapped angular increment cannot exceed 180 degrees
+    assert hard["delta_deg"]["max"] <= 180.0 + 1e-6
+    assert hard["delta_deg"]["median"] <= hard["delta_deg"]["p99"]
+    rates = [hard["jump_rates"][f">{t}deg"]["rate"]
+             for t in (30.0, 60.0, 90.0, 150.0)]
+    assert rates == sorted(rates, reverse=True)      # monotone in threshold
+    # the motion control must be present and its correlation bounded
+    mc = hard["motion_control"]
+    assert -1.0 <= mc["spearman(canonical_delta, gt_heading_delta)"]["spearman"] <= 1.0
+    # case studies and refinement tests must actually be produced
+    assert r["refinement_summary"]["n_tested"] >= 1
+    for t in r["refinement_tests"]:
+        assert t["verdict"].split()[0] in ("jump", "steep_continuous", "smooth")
+        assert len(t["per_resolution"]) >= 3
+    assert r["case_study_figures"]
+    for f in r["case_study_figures"]:
+        assert os.path.exists(os.path.join(d, "figures", f))
+
+
+@needs_spice
+def test_spice_population_quick(tmp_path):
+    from stabench.experiments import spice_population as S
+    d = S.run(quick=True, out_root=str(tmp_path))
+    r = _results(d, "spice_population.json")
+    _check_manifest(d)
+    assert r["n_conformers"] > 0 and r["n_molecules"] > 0
+    # the population-weighted sweep is the headline and must be monotone
+    fr = [x["fraction_below"]
+          for x in r["threshold_sweep_s_pca_population_weighted"]]
+    assert fr == sorted(fr)
+    assert all(x["n_effective"] > 0
+               for x in r["threshold_sweep_s_pca_population_weighted"])
+    # strata must partition and be reported separately
+    assert {"all", "polyatomic_noncollinear",
+            "polyatomic_ge10_atoms"} <= set(r["strata"])
+    # collinear molecules are exactly degenerate, never merely near it
+    coll = r["strata"].get("collinear_exact_stabilizer", {})
+    if coll.get("n"):
+        assert coll["median_s_pca"] < 1e-6
+    ch = r["channel_analysis"]
+    assert ch["frac_s23_exactly_zero"] >= ch["frac_s12_exactly_zero"]
+
+
+@needs_spice
+def test_spice_energy_force_quick_pes(tmp_path):
+    from stabench.experiments import spice_energy_force as S
+    d = S.run(quick=True, scope="pes", out_root=str(tmp_path))
+    r = _results(d, "spice_energy_force.json")
+    _check_manifest(d)
+    # trivial baselines must be recorded so a null can never look like a result
+    b = r["trivial_baselines"]
+    assert b["force_mae_predict_zero"] > 0 and b["energy_mae_predict_zero"] > 0
+    ok = {k: v for k, v in r["methods"].items() if "error" not in v}
+    assert ok
+    for name, e in ok.items():
+        assert "beats_trivial_baseline" in e
+        bt = e["beats_trivial_baseline"]
+        assert bt["force_mae_ratio_to_trivial"] == pytest.approx(
+            e["force"]["mae"] / b["force_mae_predict_zero"], rel=1e-6)
+        assert e["force"]["mae"] >= 0 and e["energy"]["mae"] >= 0
+        assert e["n_group_evals"] >= 1
+
+
+def test_artifacts_and_final_report_run_without_any_results(tmp_path):
+    """Both must degrade gracefully: a missing experiment is reported as not run,
+    never silently omitted or invented."""
+    from stabench.experiments import final_report, paper_artifacts
+    produced = paper_artifacts.build(out_root=str(tmp_path),
+                                     report_dir=str(tmp_path / "art"),
+                                     verbose=False)
+    assert produced["sources"] == {}
+    p = final_report.build(out_root=str(tmp_path),
+                           path=str(tmp_path / "r.md"))
+    text = open(p).read()
+    assert "Not yet run" in text
+    # the null-findings section must never be dropped
+    assert "Null and unexpected findings" in text
+    assert "deliberately not empty" in text
+
+
+def test_every_experiment_is_importable_and_exposed():
+    """A runner that is implemented but not wired into the CLI is invisible."""
+    from stabench import experiments as X
+    import stabench.run as R
+    for name in ("waymo_population", "waymo_sensitivity", "waymo_temporal",
+                 "waymo_retrieval", "spice_population", "spice_energy_force",
+                 "paper_artifacts", "final_report"):
+        assert hasattr(X, name), name
+        assert callable(getattr(X, name).run)
+    doc = R.main.__module__
+    text = open(R.__file__).read()
+    for cmd in ("waymo-population", "waymo-sensitivity", "waymo-temporal",
+                "waymo-retrieval", "spice-population", "spice-energy-force",
+                "artifacts", "final-report", "waymo-cache", "waymo-check"):
+        assert f'"{cmd}"' in text, cmd

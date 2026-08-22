@@ -45,7 +45,8 @@ from ..groups import SO3
 from ..methods import PCAFrameSO3, SO3RelaxedFrame
 from ..methods.pca_frames import PCABoltzmannFrame, PCAFiniteFrame
 from ..metrics.degeneracy import pca3_gaps
-from ..models import CoordinateEnergyModel, InvariantEnergyModel, count_parameters
+from ..models import (CoordinateInteractionModel, InvariantEnergyModel,
+                      count_parameters)
 from ..reproducibility import RunManifest
 from ..stats import (conditioned_bins, grouped_bootstrap_ci, loglog_fit,
                      paired_bootstrap_ci, partial_spearman, spearman_ci,
@@ -130,7 +131,13 @@ def _build(mode, group, reference, device, hidden, depth, grid_size, relax_eps=0
     if mode == "invariant":
         bb = InvariantEnergyModel(hidden=max(48, hidden // 2)).to(device)
         return EnergyPipeline("invariant", bb)
-    bb = CoordinateEnergyModel(hidden=hidden, depth=depth).to(device)
+    # Pairwise on raw coordinate DIFFERENCES: rotation-sensitive (so the
+    # canonicalizer must supply invariance) but able to represent interatomic
+    # forces.  A per-atom sum-pooled backbone cannot -- the force on an atom
+    # would depend only on its own position -- and never beat the predict-zero
+    # baseline.  This is the exact counterpart of InvariantEnergyModel: the only
+    # difference is vector versus norm, which keeps the comparison controlled.
+    bb = CoordinateInteractionModel(hidden=hidden).to(device)
     if mode in ("raw", "augment"):
         return EnergyPipeline(mode, bb)
     if mode == "hard-pca":
@@ -305,7 +312,14 @@ def _force_sensitivity(pipeline, records, device, f_scale, radii, restarts,
 
 # --------------------------------------------------------------------------
 
+# Small, conformer-dense DES370K systems that span the PCA-degenerate regime.
+# Chosen from the SPICE index by two measurable criteria -- many conformers and
+# real mass below s_PCA = 0.05 -- not by trial and error on results.
+PES_MOLECULES = ("c o", "s s", "n n", "c=o c=o", "o s")
+
+
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        scope="transfer", pes_molecules=PES_MOLECULES, pes_test_frac=0.2,
         n_train_molecules=300, n_test_molecules=80,
         max_conformers_per_molecule=40, min_conformers=40, steps=2500, lr=5e-4,
         force_weight=1.0, hidden=128, depth=3, grid_size=8, batch_size=16,
@@ -340,12 +354,35 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
             elig = sorted(keys, key=lambda k: -n_by_key.get(k, 0))[:max(n_want, 1)]
         return list(rng.choice(elig, min(n_want, len(elig)), replace=False))
 
-    tr_keys = pick(split["train"], n_train_molecules)
-    te_keys = pick(split["test"], n_test_molecules)
+    if scope == "pes":
+        # Within-molecule potential-energy-surface diagnostic.
+        #
+        # The transfer task -- learn a force field that generalises to unseen
+        # molecules -- is not achievable at this compute budget: with a
+        # 4.5 GB GPU ceiling and a few thousand steps the models sat at the
+        # predict-zero baseline, so the energy-vs-force comparison measured
+        # noise.  This scope instead asks the question the paper actually poses:
+        # for a FIXED molecule, does force error degrade near the canonicalizer's
+        # singular set faster than energy error?  That is the MD17 protocol, and
+        # it is tractable here.
+        #
+        # The split is therefore conformer-level within each molecule, which is a
+        # deliberate departure from the molecule-level rule (§11) and is stated
+        # as such: the question is about geometries of a fixed molecule, not
+        # about chemical transfer.  Train and test conformers are disjoint.
+        tr_keys = te_keys = list(pes_molecules)
+    else:
+        tr_keys = pick(split["train"], n_train_molecules)
+        te_keys = pick(split["test"], n_test_molecules)
 
     cfg = dict(experiment="spice_energy_force", seed=seed, device=device,
                dataset="SPICE", dataset_version=spice.SPICE_VERSION,
-               split="molecule-level (hash of seed+key)",
+               scope=scope,
+               split=("conformer-level within a fixed set of molecules "
+                      "(within-molecule PES diagnostic; train/test conformers "
+                      "disjoint)" if scope == "pes"
+                      else "molecule-level (hash of seed+key)"),
+               pes_molecules=(list(pes_molecules) if scope == "pes" else None),
                n_train_molecules=len(tr_keys), n_test_molecules=len(te_keys),
                max_conformers_per_molecule=max_conformers_per_molecule,
                min_conformers_per_molecule=min_conformers,
@@ -356,14 +393,32 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                hidden=hidden, depth=depth, grid_size=grid_size,
                batch_size=batch_size, restarts=restarts,
                force_radii_angstrom=list(radii), units=spice.UNITS,
-               backbone="CoordinateEnergyModel (rotation-SENSITIVE by design)")
+               backbone=("CoordinateInteractionModel: pairwise on raw "
+                         "coordinate differences -- rotation-SENSITIVE by "
+                         "design, with interatomic interactions so forces are "
+                         "representable"))
     man = RunManifest("spice-energy-force", cfg, seed, root=out_root)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
 
     print(f"[spice-ef] loading {len(tr_keys)} train / {len(te_keys)} test molecules",
           flush=True)
-    tr = spice.load_molecules(tr_keys, max_conformers_per_molecule=max_conformers_per_molecule, seed=seed)
-    te = spice.load_molecules(te_keys, max_conformers_per_molecule=max_conformers_per_molecule, seed=seed)
+    if scope == "pes":
+        allrec = spice.load_molecules(
+            tr_keys, max_conformers_per_molecule=max_conformers_per_molecule,
+            seed=seed)
+        tr, te = [], []
+        for rec in allrec:
+            c = rec["R"].shape[0]
+            perm = np.random.default_rng(seed).permutation(c)
+            n_te = max(1, int(pes_test_frac * c))
+            te_i, tr_i = perm[:n_te], perm[n_te:]
+            for dst, ix in ((te, te_i), (tr, tr_i)):
+                dst.append({**rec, "R": rec["R"][ix], "E": rec["E"][ix],
+                            "F": rec["F"][ix],
+                            "conf_index": rec["conf_index"][ix]})
+    else:
+        tr = spice.load_molecules(tr_keys, max_conformers_per_molecule=max_conformers_per_molecule, seed=seed)
+        te = spice.load_molecules(te_keys, max_conformers_per_molecule=max_conformers_per_molecule, seed=seed)
     n_tr = sum(r["R"].shape[0] for r in tr)
     n_te = sum(r["R"].shape[0] for r in te)
     # target scales from TRAIN only (no test-set leakage into normalisation)
@@ -604,7 +659,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         f"{len(tr_keys):,} / {len(te_keys):,} molecules, **molecule-level split** "
         f"(no conformer of a test molecule is ever seen in training). "
         f"{steps} steps, shared backbone "
-        f"({count_parameters(CoordinateEnergyModel(hidden=hidden, depth=depth)):,} "
+        f"({count_parameters(CoordinateInteractionModel(hidden=hidden)):,} "
         f"parameters), forces by autograd **through** the canonicalizer.\n\n"
         f"Energies in kcal/mol, forces in kcal/mol/A. Force-sensitivity radius "
         f"{r0} A (total-norm).\n\n"

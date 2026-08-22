@@ -320,6 +320,39 @@ Updated as Stages 2-5 proceed.  Recorded here because several of these are
    `lambda_1` -- biasing `s_yaw` downward.  Found by a brute-force equivalence
    test before any data was cached, fixed, and now guarded.
 
+8. **The molecular energy/force experiment needed two design corrections, both
+   found by a guard rather than by inspection.**
+
+   *First*, the coordinate backbone was a sum of independent per-atom terms,
+   `E = sum_i phi(z_i, x_i)`.  The force on an atom is then `-d/dx_i phi(z_i,
+   x_i)`, which depends only on that atom's own position: the architecture
+   **cannot represent an interatomic force at all**.  Trained on SPICE it sat
+   exactly at the "predict zero forces" baseline (force MAE 12.2795 against a
+   baseline of 12.2760), so every near/far-Sigma ratio it produced was noise.
+   Replaced by `CoordinateInteractionModel`, which sums over pairs on the raw
+   coordinate *difference* `x_i - x_j`.  Using the difference vector rather than
+   its norm is the point: interactions become representable while the model stays
+   orientation-sensitive, so the canonicalizer is still what must supply
+   invariance.  It is now the exact counterpart of the invariant baseline -- the
+   only difference between them is vector versus norm -- which makes
+   "canonicalize then learn" versus "build the invariance in" a controlled
+   comparison.
+
+   *Second*, SPICE has a **median of 2 conformers per molecule**, so sampling
+   molecules at random gives a chemically diverse but conformationally sparse
+   training set from which no force field can be fit.  Two scopes are now
+   available: `transfer` (molecule-level split across many molecules, which the
+   4.5 GB compute ceiling cannot make work and which is retained as a documented
+   null), and `pes` (a within-molecule potential-energy-surface diagnostic over a
+   few conformer-dense molecules, with a conformer-level split declared as such).
+   The `pes` molecules were chosen by two measurable criteria read off the index
+   -- many conformers and real probability mass below `s_PCA = 0.05` -- not by
+   trying candidates and keeping whichever gave the nicest result.
+
+   Every trained number is now reported beside the predict-zero baseline, with an
+   explicit `learned?` column, so an undertrained model can never be presented as
+   a finding.
+
 ### In progress / remaining
 - A1 full run; A2 and A3 at full scale; A4 retrieval; A5 intervention.
 - B1/B2/B3 SPICE energy-force experiments (the force models are the largest

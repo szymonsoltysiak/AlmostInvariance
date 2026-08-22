@@ -81,6 +81,11 @@ def main(argv=None):
     se.add_argument("--test-molecules", type=int, default=80)
     se.add_argument("--max-conformers", type=int, default=40)
     se.add_argument("--min-conformers", type=int, default=40)
+    se.add_argument("--scope", default="transfer", choices=["transfer", "pes"],
+                    help="'transfer': molecule-level split across many "
+                         "molecules. 'pes': within-molecule PES diagnostic on a "
+                         "few conformer-dense molecules (tractable at small "
+                         "compute; conformer-level split, stated as such)")
     se.add_argument("--steps", type=int, default=2500)
     se.add_argument("--grid-size", type=int, default=8)
     se.add_argument("--methods", default=None,
@@ -245,7 +250,7 @@ def main(argv=None):
             n_train_molecules=args.train_molecules,
             n_test_molecules=args.test_molecules,
             max_conformers_per_molecule=args.max_conformers,
-            min_conformers=args.min_conformers,
+            min_conformers=args.min_conformers, scope=args.scope,
             steps=args.steps, grid_size=args.grid_size,
             methods=(args.methods.split(",") if args.methods else None), **kw)
     elif args.cmd == "waymo-retrieval":

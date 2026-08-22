@@ -61,6 +61,57 @@ class CoordinateEnergyModel(nn.Module):
         return self.rho(h.sum(dim=1)).squeeze(-1)
 
 
+class CoordinateInteractionModel(nn.Module):
+    """Rotation-sensitive energy model **with** interatomic interactions.
+
+    :class:`CoordinateEnergyModel` sums independent per-atom terms
+    ``E = sum_i phi(z_i, x_i)``, so the force on atom ``i`` depends only on
+    atom ``i``'s own position: it cannot represent an interatomic force at all.
+    Trained on SPICE it never beat the "predict zero forces" baseline, which was
+    a property of the architecture rather than anything about canonicalization.
+
+    This model instead sums over **pairs**, on the raw coordinate *difference*
+    ``x_i - x_j``::
+
+        E = 1/2 sum_{i != j} psi(embed(z_i), embed(z_j), x_i - x_j)
+
+    Using the difference vector rather than its norm is the whole point: the
+    model can represent interactions (so forces are learnable) while remaining
+    orientation-sensitive (so the canonicalizer is what must supply invariance).
+
+    It is deliberately the exact counterpart of :class:`InvariantEnergyModel`:
+    the only difference between the two is whether the pair feature is the
+    vector ``x_i - x_j`` or its length ``|x_i - x_j|``.  That makes the
+    comparison between "canonicalize, then learn" and "build the invariance in"
+    a controlled one.
+    """
+
+    def __init__(self, hidden: int = 96, emb_dim: int = 24, cutoff: float = 6.0):
+        super().__init__()
+        self.embed = AtomEmbedding(emb_dim)
+        self.cutoff = cutoff
+        self.pair = nn.Sequential(
+            nn.Linear(2 * emb_dim + 4, hidden), nn.SiLU(),
+            nn.Linear(hidden, hidden), nn.SiLU(),
+            nn.Linear(hidden, 1))
+
+    def forward(self, x, z):
+        B, n, _ = x.shape
+        diff = x.unsqueeze(2) - x.unsqueeze(1)                 # (B,n,n,3)
+        d2 = (diff ** 2).sum(-1, keepdim=True)
+        d = torch.sqrt(d2 + 1e-12)
+        e = self.embed(z)
+        ei = e.view(1, n, 1, -1).expand(B, n, n, -1)
+        ej = e.view(1, 1, n, -1).expand(B, n, n, -1)
+        feat = torch.cat([ei, ej, diff, d], dim=-1)
+        mask = (d.squeeze(-1) < self.cutoff).float()
+        mask = mask * (1 - torch.eye(n, device=x.device)).unsqueeze(0)
+        env = 0.5 * (torch.cos(torch.pi * d.squeeze(-1).clamp(max=self.cutoff)
+                               / self.cutoff) + 1.0)
+        out = self.pair(feat).squeeze(-1) * mask * env
+        return 0.5 * out.sum(dim=(1, 2))
+
+
 class InvariantEnergyModel(nn.Module):
     """E(3)-invariant energy model on interatomic distances (plan §2H).
 
