@@ -319,6 +319,7 @@ PES_MOLECULES = ("c o", "s s", "n n", "c=o c=o", "o s")
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         scope="transfer", pes_molecules=PES_MOLECULES, pes_test_frac=0.2,
         n_train_molecules=300, n_test_molecules=80,
         max_conformers_per_molecule=40, min_conformers=40, steps=2500, lr=5e-4,
@@ -397,7 +398,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                          "coordinate differences -- rotation-SENSITIVE by "
                          "design, with interatomic interactions so forces are "
                          "representable"))
-    man = RunManifest("spice-energy-force", cfg, seed, root=out_root)
+    man = RunManifest("spice-energy-force", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
 
     print(f"[spice-ef] loading {len(tr_keys)} train / {len(te_keys)} test molecules",

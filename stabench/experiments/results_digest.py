@@ -837,5 +837,6 @@ number here traces back to a stored raw result.
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         path="RESULTS_ICLR.md"):
     return build(out_root=out_root, path=path)

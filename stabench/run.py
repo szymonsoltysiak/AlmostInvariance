@@ -20,6 +20,7 @@ ICLR real-data experiments (docs/iclr_experiment_plan.md)
                                   stored results (no model re-runs)
   final-report                    write reports/iclr_realdata_results.md
   results-digest                  write RESULTS_ICLR.md (all results + summary)
+  validate-results                check reports trace to stored raw results
   waymo-check                     verify Waymo licence/auth + unprojection
   waymo-cache --segments N        build the Waymo object-crop cache
   waymo-population                A1: Waymo near-singular mass (§5)
@@ -44,6 +45,13 @@ import torch
 
 def _common(p):
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--final", action="store_true",
+                   help="mark this run as producing paper artifacts; refuses to "
+                        "start from a dirty working tree")
+    p.add_argument("--allow-dirty", action="store_true",
+                   help="development escape hatch: permit a dirty tree. The run "
+                        "is then recorded as NOT final and must not be used for "
+                        "paper artifacts.")
     p.add_argument("--device", default=None)
     p.add_argument("--out-root", default="runs")
     p.add_argument("--quick", action="store_true", help="tiny run for smoke-testing")
@@ -110,6 +118,13 @@ def main(argv=None):
     ar = sub.add_parser("artifacts"); _common(ar)
     ar.add_argument("--report-dir", default="reports/artifacts")
 
+    vr = sub.add_parser("validate-results"); _common(vr)
+    vr.add_argument("--require-final", action="store_true",
+                    help="also require every source run to be marked --final "
+                         "and produced from a clean tree")
+    vr.add_argument("--strict", action="store_true",
+                    help="treat warnings as failures")
+
     rd = sub.add_parser("results-digest"); _common(rd)
     rd.add_argument("--path", default="RESULTS_ICLR.md")
 
@@ -129,6 +144,11 @@ def main(argv=None):
     wb.add_argument("--min-points", type=int, default=5)
     wb.add_argument("--keep-parquet", action="store_true")
     wb.add_argument("--workers", type=int, default=10)
+    wb.add_argument("--types", default="VEHICLE",
+                    help="comma-separated object classes to cache, e.g. "
+                         "VEHICLE or PEDESTRIAN. Each class gets its own cache "
+                         "directory so vehicle and pedestrian analyses stay "
+                         "separable while sharing the pipeline.")
 
     wp = sub.add_parser("waymo-population"); _common(wp)
     wp.add_argument("--n-points", type=int, default=256)
@@ -219,15 +239,24 @@ def main(argv=None):
         return
     if args.cmd == "waymo-cache":
         from .datasets import waymo
+        name_to_id = {v: k for k, v in waymo.TYPE_NAMES.items()}
+        try:
+            types = tuple(name_to_id[t.strip().upper()]
+                          for t in args.types.split(","))
+        except KeyError as e:
+            raise SystemExit(f"unknown object type {e}; choose from "
+                             f"{sorted(name_to_id)}")
         store, meta = waymo.build_cache(
-            split=args.split, n_segments=args.segments,
+            split=args.split, n_segments=args.segments, types=types,
             min_points=args.min_points, keep_parquet=args.keep_parquet,
             workers=args.workers)
         print(f"cached -> {store.cache_dir}")
         print(f"observations: {meta['index_summary']}")
         return
 
-    kw = dict(seed=args.seed, device=args.device, out_root=args.out_root, quick=args.quick)
+    kw = dict(seed=args.seed, device=args.device, out_root=args.out_root,
+              quick=args.quick, final=getattr(args, "final", False),
+              allow_dirty=getattr(args, "allow_dirty", False))
     if args.cmd == "phase0":
         X.phase0_audit.run(**kw)
     elif args.cmd == "phase1":
@@ -284,6 +313,10 @@ def main(argv=None):
             min_track_length=args.min_track_length, min_gap=args.min_gap,
             steps=args.steps, batch=args.batch,
             methods=(args.methods.split(",") if args.methods else None), **kw)
+    elif args.cmd == "validate-results":
+        X.validate_results.build(out_root=args.out_root,
+                                 require_final=args.require_final,
+                                 strict=args.strict)
     elif args.cmd == "results-digest":
         X.results_digest.build(out_root=args.out_root, path=args.path)
     elif args.cmd == "final-report":

@@ -143,6 +143,7 @@ def _refinement_test(method, group, cloud_a, cloud_b, n_points, device,
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         cache_dir=DEFAULT_CACHE, n_points=256, min_points=10,
         min_track_length=20, max_tracks=None, n_case_studies=8):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -158,7 +159,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                                  "annotated heading is already removed, so a "
                                  "perfect canonicalizer would give a constant "
                                  "pose and any increment is estimator behaviour"))
-    man = RunManifest("waymo-temporal", cfg, seed, root=out_root)
+    man = RunManifest("waymo-temporal", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()          # provenance first: a later error must not lose it
 

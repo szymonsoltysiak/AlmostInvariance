@@ -162,6 +162,7 @@ def _sensitivities(pipe, x, device, radius, restarts, seed, batch=256):
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         n_jets=40000, n_particles=32, steps=1500, batch=128, lr=1e-3,
         radius=0.05, restarts=8, taus=TAUS, methods=None, max_files=4):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -175,7 +176,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                taus=list(taus), group=f"S_{n_particles}",
                degeneracy="normalised minimum adjacent pt gap (tie set)",
                backbone="SetOrderSensitiveMLP (permutation-SENSITIVE by design)")
-    man = RunManifest("jetclass", cfg, seed, root=out_root)
+    man = RunManifest("jetclass", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()
 

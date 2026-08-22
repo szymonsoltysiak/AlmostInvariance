@@ -804,5 +804,6 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         path="reports/iclr_realdata_results.md"):
     return build(out_root=out_root, path=path)

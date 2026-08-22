@@ -206,6 +206,7 @@ def resampling_floor(x, device, angles=(0.1, 0.4, 0.8), batch=64):
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         n_train=40000, n_test=12000, steps=2000, batch=64, lr=3e-4,
         width=24, n_blocks=4, radius=1.0, restarts=8, methods=None):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -220,7 +221,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                       "round trip at a generic angle loses 17-34% of the image "
                       "std, versus exactly 0 at quarter turns."),
                backbone="SmallCNN without global spatial pooling (rotation-SENSITIVE)")
-    man = RunManifest("pcam", cfg, seed, root=out_root)
+    man = RunManifest("pcam", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()
 

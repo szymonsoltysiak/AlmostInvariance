@@ -158,6 +158,7 @@ def _sweep(method, group, cloud, alphas, n_points, device, seed,
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         cache_dir=DEFAULT_CACHE, n_points=256, min_points=800, n_paths=8,
         alphas=ALPHAS, sens_radius=0.2, restarts=8, n_case_figures=4):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -173,7 +174,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                intervention=("progressive contiguous-wedge sensor occlusion; "
                              "identity is held fixed by construction since it is "
                              "the same physical object throughout"))
-    man = RunManifest("waymo-intervention", cfg, seed, root=out_root)
+    man = RunManifest("waymo-intervention", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()
 

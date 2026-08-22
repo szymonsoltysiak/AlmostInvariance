@@ -275,6 +275,7 @@ def _retrieval_metrics(emb, tracks, meta, min_gap, device, max_queries=4000,
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         cache_dir=DEFAULT_CACHE, n_points=256, min_points=20,
         min_track_length=12, min_gap=10, steps=1200, batch=48, lr=1e-3,
         train_frac=0.7, grid_size=12, max_queries=4000, methods=None):
@@ -289,7 +290,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                train_frac=train_frac, grid_size=grid_size,
                split_unit="log (no track or scene shared across splits)",
                task="same-object retrieval; track ids used only for labels")
-    man = RunManifest("waymo-retrieval", cfg, seed, root=out_root)
+    man = RunManifest("waymo-retrieval", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()          # provenance first: a later error must not lose it
 

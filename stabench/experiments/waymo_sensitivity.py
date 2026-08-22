@@ -39,7 +39,8 @@ import torch
 from .. import report
 from ..datasets.lidar_objects import SequentialLidarObjects, batch_observations
 from ..groups import Yaw
-from ..metrics import robust_object_sensitivity
+from ..metrics import (distribution_stability, projected_pose_sensitivity,
+                      robust_object_sensitivity, yaw_pose_sensitivity)
 from ..metrics.degeneracy import (yaw_eigengap_normalized,
                                   yaw_joint_degeneracy,
                                   yaw_sign_moment_normalized)
@@ -58,32 +59,6 @@ DEFAULT_CACHE = os.path.join(os.environ.get("STABENCH_DATA", "data"), "cache",
 # span roughly 3 mm to 5 cm per point -- i.e. from below to above real LiDAR
 # range noise.  Both conventions are recorded in the manifest.
 RADII = (0.05, 0.2, 0.8)
-
-
-def _pose_sensitivity(method, x, r, restarts=16, generator=None):
-    """Worst-case change of the canonical **yaw angle** (degrees) per unit input.
-
-    Deterministic pose methods only.  Measured as the wrapped angular difference,
-    so a 180-degree flip registers as 180 degrees rather than as a tiny change
-    in the wrapped representative.
-    """
-    from ..groups.rotations import wrap_angle
-    with torch.no_grad():
-        out0 = method(x)
-        if out0.pose is None or out0.pose.dim() != 1:
-            return None
-        t0 = out0.pose
-        B = x.shape[0]
-        worst = torch.zeros(B, device=x.device)
-        for _ in range(restarts):
-            noise = torch.randn(x.shape, device=x.device, dtype=x.dtype,
-                                generator=generator)
-            flat = noise.reshape(B, -1)
-            flat = flat / (flat.norm(dim=1, keepdim=True) + 1e-12) * r
-            t1 = method(x + flat.reshape_as(x)).pose
-            d = wrap_angle(t1 - t0).abs()
-            worst = torch.maximum(worst, torch.nan_to_num(d))
-        return torch.rad2deg(worst) / r
 
 
 def _load(cache_dir, n_points, max_observations, min_points, seed, device):
@@ -119,6 +94,7 @@ def _load(cache_dir, n_points, max_observations, min_points, seed, device):
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         cache_dir=DEFAULT_CACHE, n_points=256, min_points=10,
         max_observations=6000, radii=RADII, restarts=16, batch=512):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -135,7 +111,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                restarts=restarts,
                sensitivity_estimator="robust_object_sensitivity (Dirac-embedded, "
                                      "gradient-free, multi-restart)")
-    man = RunManifest("waymo-sensitivity", cfg, seed, root=out_root)
+    man = RunManifest("waymo-sensitivity", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()          # provenance first: a later error must not lose it
     gen = torch.Generator(device=device).manual_seed(seed)
@@ -283,31 +259,103 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                 s_sign[:o.frame.shape[0]], rig["sigma_min"].cpu().numpy(),
                 n_bins=8, mode="log")
 
-        # pose-space sensitivity for deterministic pose methods
-        ps = _pose_sensitivity(method, x[:min(n, 2048)], radii[len(radii) // 2],
-                               restarts=restarts, generator=gen)
-        if ps is not None:
-            psn = ps.cpu().numpy()
-            per_example[f"pose_sens[{label}]"] = psn
-            entry["pose_sensitivity_deg_per_m"] = {
+        # ---- pose/selector-space stability (plan §3, §4) ----------------
+        # Object-space sensitivity can stay near 1 while the selector flips by
+        # half a turn, because near a symmetry the two configurations being
+        # exchanged are nearly identical.  Pose space is therefore measured
+        # separately for every method that has a selector, at every radius, and
+        # conditioned on each degeneracy channel.
+        nsub = min(n, 2048)
+        for r in radii:
+            ps = yaw_pose_sensitivity(method, x[:nsub], r=r, restarts=restarts,
+                                      generator=gen, quotient=1)
+            if ps is None:
+                continue
+            psn = ps["per_example"].cpu().numpy()
+            per_example[f"pose_sens[{label}][r={r}]"] = psn
+            rec = {
                 "median": float(np.median(psn)), "p95": float(np.quantile(psn, 0.95)),
                 "p99": float(np.quantile(psn, 0.99)), "max": float(psn.max()),
-                "radius": radii[len(radii) // 2],
-                "spearman_with_inv_s": {
-                    c: spearman_ci(1.0 / (v[:psn.size] + 1e-6), psn, n_boot=300,
-                                   seed=seed, groups=track_id[:psn.size])
-                    for c, v in CHANNELS.items()},
-                "bins_log_by_channel": {
-                    c: conditioned_bins(v[:psn.size], psn, n_bins=10, mode="log")
-                    for c, v in CHANNELS.items()},
+                "max_pose_change_deg": float(ps["max_pose_change"].max()),
+                "radius": r, "units": ps.get("units"),
+                "quotient": ps.get("quotient"),
+                "channels": {},
             }
+            for cname, cvals in CHANNELS.items():
+                cv = cvals[:psn.size]
+                rec["channels"][cname] = {
+                    "spearman_with_inv_s": spearman_ci(
+                        1.0 / (cv + 1e-6), psn, n_boot=300, seed=seed,
+                        groups=track_id[:psn.size]),
+                    "bins_log": conditioned_bins(cv, psn, n_bins=10, mode="log"),
+                    "bins_quantile": conditioned_bins(cv, psn, n_bins=10,
+                                                      mode="quantile"),
+                }
+            entry[f"pose_sensitivity[r={r}]"] = rec
+        # also measure with the half-turn quotiented out, so the difference
+        # between the two IS the sign tear rather than something to argue about
+        pq = yaw_pose_sensitivity(method, x[:nsub], r=radii[len(radii) // 2],
+                                  restarts=restarts, generator=gen, quotient=2)
+        if pq is not None:
+            v = pq["per_example"].cpu().numpy()
+            entry["pose_sensitivity_quotient_C2"] = {
+                "median": float(np.median(v)), "p95": float(np.quantile(v, 0.95)),
+                "p99": float(np.quantile(v, 0.99)),
+                "note": ("same measurement with the 180-degree ambiguity divided "
+                         "out; the gap to the un-quotiented value is the sign "
+                         "tear, and quotienting by default would hide it")}
+
+        # ---- relaxed frames: raw frame vs projected rigid pose (§3.3) -----
+        pp = projected_pose_sensitivity(method, x[:nsub],
+                                        r=radii[len(radii) // 2],
+                                        restarts=restarts, generator=gen)
+        if pp is not None:
+            raw = pp["raw_frame_sensitivity"].cpu().numpy()
+            prj = pp["projected_pose_sensitivity"].cpu().numpy()
+            smin = pp["sigma_min"].cpu().numpy()
+            entry["frame_vs_projected_pose"] = {
+                "raw_frame_p95": float(np.quantile(raw, 0.95)),
+                "raw_frame_p99": float(np.quantile(raw, 0.99)),
+                "projected_pose_p95": float(np.quantile(prj, 0.95)),
+                "projected_pose_p99": float(np.quantile(prj, 0.99)),
+                "projected_pose_max": float(prj.max()),
+                "sigma_min_p05": float(np.quantile(smin, 0.05)),
+                "sigma_min_median": float(np.median(smin)),
+                "frac_collapsed_sigma_min_below_0.1": float((smin < 0.1).mean()),
+                "spearman(projected_pose, 1/s_sign)": spearman_ci(
+                    1.0 / (s_sign[:prj.size] + 1e-6), prj, n_boot=300, seed=seed,
+                    groups=track_id[:prj.size]),
+                "bins_projected_pose_vs_s_sign": conditioned_bins(
+                    s_sign[:prj.size], prj, n_bins=10, mode="log"),
+                "note": ("raw-frame continuity attained while sigma_min -> 0 is "
+                         "collapse, not pose stability")}
+            per_example[f"proj_pose[{label}]"] = prj
+            per_example[f"sigma_min[{label}]"] = smin
+
+        # ---- probability frames: distribution-space stability (§3.4) ------
+        ds = distribution_stability(method, x[:min(nsub, 512)], group,
+                                    r=radii[len(radii) // 2],
+                                    restarts=max(4, restarts // 4),
+                                    generator=gen)
+        if ds is not None:
+            entry["distribution_stability"] = {
+                k: {"median": float(np.median(v.cpu().numpy())),
+                    "p95": float(np.quantile(v.cpu().numpy(), 0.95)),
+                    "max": float(v.cpu().numpy().max())}
+                for k, v in ds.items() if torch.is_tensor(v)}
+            entry["distribution_stability"]["note"] = ds["note"]
         results[label] = entry
         e0 = entry[f"r={radii[0]}"]
-        print(f"  {label:24s} r={radii[0]}: p50={e0['median']:.3g} "
-              f"p99={e0['p99']:.3g} "
-              f"rho(s_yaw)={e0['channels']['s_yaw']['spearman_with_inv_s']['spearman']:+.3f} "
-              f"rho(s_sign)={e0['channels']['s_sign']['spearman_with_inv_s']['spearman']:+.3f}",
-              flush=True)
+        pk = f"pose_sensitivity[r={radii[0]}]"
+        pose_bit = ""
+        if pk in entry:
+            pe = entry[pk]
+            pose_bit = (f" | pose p99={pe['p99']:.4g} "
+                        f"rho_sign={pe['channels']['s_sign']['spearman_with_inv_s']['spearman']:+.3f}")
+        print(f"  {label:26s} r={radii[0]}: obj p99={e0['p99']:.3g} "
+              f"rho_yaw={e0['channels']['s_yaw']['spearman_with_inv_s']['spearman']:+.3f} "
+              f"rho_sign={e0['channels']['s_sign']['spearman_with_inv_s']['spearman']:+.3f}"
+              f"{pose_bit}", flush=True)
 
     # --- restart-convergence check (plan §22) ---------------------------
     conv = {}
@@ -358,6 +406,29 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
             modes, os.path.join(fig_dir, f"fig4_failure_modes_{cname}.png"),
             title=f"Sensitivity as {cname} $\\to 0$ (all families, $\\epsilon={r0}$)")
 
+    # The methodological figure (plan §4): object-space and pose-space
+    # sensitivity against the SAME degeneracy channel, side by side.  If the two
+    # panels disagree, object-space sensitivity is not a sufficient stability
+    # metric -- which is the point being established.
+    pk = f"pose_sensitivity[r={r0}]"
+    for cname in ("s_sign", "s_yaw"):
+        panels = {}
+        for label, e in results.items():
+            if label.startswith("_"):
+                continue
+            if f"r={r0}" in e:
+                panels[f"{label}: OBJECT space"] = \
+                    e[f"r={r0}"]["channels"][cname]["bins_log"]
+            if pk in e:
+                panels[f"{label}: POSE space"] = \
+                    e[pk]["channels"][cname]["bins_log"]
+        if panels:
+            report.plot_failure_modes(
+                panels,
+                os.path.join(fig_dir, f"fig_object_vs_pose_{cname}.png"),
+                title=(f"Object-space vs pose-space sensitivity against "
+                       f"{cname} (same perturbation, $\\epsilon={r0}$)"))
+
     # --- report ---------------------------------------------------------
     rows = ["| method | family | p50 | p95 | p99 | max | "
             "$\\rho(S,1/s_{yaw})$ | $\\rho(S,1/s_{sign})$ | "
@@ -406,14 +477,40 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
             f"{g['abs_det']['median']:.4g} | "
             f"{g['orthogonality_defect']['median']:.4g} |")
 
-    pose_rows = ["| method | pose p50 | pose p95 | pose p99 | pose max (deg/m) |",
-                 "|---|---|---|---|---|"]
+    pk = f"pose_sensitivity[r={r0}]"
+    pose_rows = ["| method | object $S$ p95 | object $S$ p99 | pose $S$ p95 | "
+                 "pose $S$ p99 | max pose change | $\\rho$(pose,$1/s_{yaw}$) | "
+                 "$\\rho$(pose,$1/s_{sign}$) | $\\rho$(pose,$1/s_{joint}$) | "
+                 "$\\sigma_{min}$ p05 |", "|---" * 10 + "|"]
     for label, e in results.items():
-        if label.startswith("_") or "pose_sensitivity_deg_per_m" not in e:
+        if label.startswith("_") or pk not in e:
             continue
-        p = e["pose_sensitivity_deg_per_m"]
-        pose_rows.append(f"| {label} | {p['median']:.3g} | {p['p95']:.3g} | "
-                         f"{p['p99']:.3g} | {p['max']:.3g} |")
+        p = e[pk]
+        o = e[f"r={r0}"]
+        rig = e.get("rigidity", {}).get("sigma_min", {})
+        pose_rows.append(
+            f"| {label} | {o['p95']:.4g} | {o['p99']:.4g} | {p['p95']:.4g} | "
+            f"{p['p99']:.4g} | {p['max_pose_change_deg']:.1f}$^\\circ$ | "
+            + " | ".join(
+                f"{p['channels'][c]['spearman_with_inv_s']['spearman']:+.3f}"
+                for c in ("s_yaw", "s_sign", "s_joint"))
+            + f" | {rig.get('p05', float('nan')):.4g} |")
+
+    frame_rows = ["| method | raw frame $S$ p99 | projected pose $S$ p99 | "
+                  "max projected pose | $\\sigma_{min}$ median | "
+                  "$\\sigma_{min}$ p05 | frac collapsed | "
+                  "$\\rho$(proj pose,$1/s_{sign}$) |", "|---" * 7 + "|"]
+    for label, e in results.items():
+        if label.startswith("_") or "frame_vs_projected_pose" not in e:
+            continue
+        v = e["frame_vs_projected_pose"]
+        frame_rows.append(
+            f"| {label} | {v['raw_frame_p99']:.4g} | "
+            f"{v['projected_pose_p99']:.4g} | "
+            f"{v['projected_pose_max']:.1f}$^\\circ$ | "
+            f"{v['sigma_min_median']:.4g} | {v['sigma_min_p05']:.4g} | "
+            f"{v['frac_collapsed_sigma_min_below_0.1']:.3f} | "
+            f"{v['spearman(projected_pose, 1/s_sign)']['spearman']:+.3f} |")
 
     pl_rows = ["| method | channel | range | slope | CI95 | $R^2$ | n |",
                "|---|---|---|---|---|---|---|"]
@@ -458,10 +555,21 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         "having collapsed. These columns make that visible: $\\sigma_{min} "
         "\\to 0$ means the frame has stopped estimating a pose.\n\n"
         + "\n".join(rig_rows) +
-        "\n\n### Pose-space sensitivity\n\n"
-        "For a near-symmetric object a 180-degree flip is a huge *pose* event "
-        "but a small *object* change, so object-space sensitivity alone can hide "
-        "a tear.\n\n" + "\n".join(pose_rows) +
+        "\n\n### Object-space versus pose-space sensitivity\n\n"
+        "These are measured under the **same** perturbations. Near a symmetry "
+        "the two configurations the selector chooses between are nearly "
+        "identical, so exchanging them barely moves the canonicalized object "
+        "even though the selector has jumped by half a turn. Where the two "
+        "columns disagree, object-space sensitivity is not a sufficient "
+        "stability metric for the method.\n\n" + "\n".join(pose_rows) +
+        ("\n\n### Relaxed frames: raw frame versus projected rigid pose\n\n"
+         "A relaxed matrix-valued frame need not define a stable rigid pose. "
+         "These columns separate the continuity of the raw frame from the "
+         "stability of the pose recovered from it by polar projection, with the "
+         "rigidity of that frame alongside. A small raw-frame sensitivity "
+         "obtained while $\\sigma_{min} \\to 0$ is collapse, not pose "
+         "stability.\n\n" + "\n".join(frame_rows)
+         if len(frame_rows) > 2 else "") +
         "\n\n### Power-law fits over documented ranges (§20)\n\n"
         "A single global fit is the wrong model: the blow-up is confined "
         "to small $s$. Each range is reported with its $R^2$ **and its "

@@ -169,6 +169,7 @@ def _md17_reference(molecule="aspirin", max_examples=20000):
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         max_molecules=None, max_conformers_per_molecule=None,
         per_subset_cap=None, compare_md17=True):
     """Estimate the near-singular mass of SPICE and compare with MD17."""
@@ -184,7 +185,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                max_molecules=max_molecules, per_subset_cap=per_subset_cap,
                max_conformers_per_molecule=max_conformers_per_molecule,
                thresholds=list(THRESHOLDS), units=spice.UNITS)
-    man = RunManifest("spice-population", cfg, seed, root=out_root)
+    man = RunManifest("spice-population", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()          # provenance first: a later error must not lose it
 

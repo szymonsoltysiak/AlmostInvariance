@@ -27,6 +27,12 @@ from .probframe import (
     wasserstein_sensitivity,
     weight_perplexity,
 )
+from .pose_stability import (discrete_distance, distribution_stability,
+                             frame_yaw_angle, jump_rates,
+                             permutation_distance, pose_sensitivity,
+                             projected_pose_sensitivity, so3_distance,
+                             temporal_pose_increments, yaw_distance,
+                             yaw_pose_sensitivity)
 from .rigidity import frame_rigidity
 from .sensitivity import (
     adversarial_sensitivity,
@@ -44,6 +50,10 @@ __all__ = [
     "so2_moment_score_normalized", "so3_eig_gap_normalized", "sorting_gap_normalized",
     "image_orientation_score", "image_orientation_angle", "structure_tensor",
     "frame_rigidity",
+    "pose_sensitivity", "yaw_pose_sensitivity", "projected_pose_sensitivity",
+    "distribution_stability", "temporal_pose_increments", "jump_rates",
+    "yaw_distance", "so3_distance", "permutation_distance",
+    "discrete_distance", "frame_yaw_angle",
     "pose_entropy", "normalized_entropy", "effective_support",
     "weight_perplexity", "effective_modes", "valid_coverage",
     "symmetry_mass", "wasserstein_sensitivity", "adversarial_wasserstein_sensitivity",

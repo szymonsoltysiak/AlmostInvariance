@@ -150,6 +150,7 @@ def _stratify(d, score_key, by, edges_q=(0.0, 0.25, 0.5, 0.75, 1.0)):
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         cache_dir=DEFAULT_CACHE, n_points=256, min_points=1,
         max_observations=None):
     device = "cpu"
@@ -160,7 +161,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                category="VEHICLE", n_points_resampled=n_points,
                min_points=min_points, thresholds=list(THRESHOLDS),
                degeneracy_score="s_yaw = (l1-l2)/(l1+l2) on horizontal covariance")
-    man = RunManifest("waymo-population", cfg, seed, root=out_root)
+    man = RunManifest("waymo-population", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()          # provenance first: a later error must not lose it
 

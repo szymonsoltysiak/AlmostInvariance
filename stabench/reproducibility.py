@@ -28,18 +28,62 @@ def git_status() -> dict:
         "commit": _git(["rev-parse", "HEAD"]),
         "branch": _git(["rev-parse", "--abbrev-ref", "HEAD"]),
         "dirty": bool(_git(["status", "--porcelain"])),
+        "dirty_files": (_git(["status", "--porcelain"]) or "").splitlines()[:20],
     }
 
 
+def git_is_dirty() -> bool:
+    return bool(_git(["status", "--porcelain"]))
+
+
+class DirtyTreeError(RuntimeError):
+    """Raised when a run marked ``final`` starts from an uncommitted tree."""
+
+
+def require_clean_tree(final: bool, allow_dirty: bool = False):
+    """Refuse to start a final run from a dirty working tree.
+
+    Paper numbers must be reproducible from a named commit.  A run whose
+    manifest says ``dirty: true`` cannot be regenerated, so it must never become
+    a paper artifact.  ``allow_dirty`` exists for development only and is
+    recorded in the manifest so such a run can never be mistaken for final.
+    """
+    if not final or allow_dirty:
+        return
+    if git_is_dirty():
+        files = (_git(["status", "--porcelain"]) or "").splitlines()
+        raise DirtyTreeError(
+            "refusing to start a FINAL run from a dirty working tree: paper "
+            "numbers must trace to a named commit.\n"
+            + "\n".join("  " + f for f in files[:20])
+            + ("\n  ..." if len(files) > 20 else "")
+            + "\nCommit the changes, or pass --allow-dirty for a "
+              "development run (which is then marked non-final and must not be "
+              "used for paper artifacts).")
+
+
 def environment() -> dict:
-    return {
+    import socket
+    env = {
         "python": sys.version.split()[0],
         "platform": platform.platform(),
+        "hostname": socket.gethostname(),
         "torch": torch.__version__,
         "cuda_available": torch.cuda.is_available(),
         "device_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "cuda_version": torch.version.cuda,
     }
+    # package versions, so a manifest pins the software that produced it
+    pkgs = {}
+    for name in ("numpy", "scipy", "sklearn", "pandas", "matplotlib", "h5py",
+                 "pyarrow", "uproot", "awkward"):
+        try:
+            mod = __import__(name)
+            pkgs[name] = getattr(mod, "__version__", "?")
+        except Exception:
+            pkgs[name] = None
+    env["packages"] = pkgs
+    return env
 
 
 def set_seed(seed: int):
@@ -59,7 +103,9 @@ def _timestamp() -> str:
 class RunManifest:
     """Collects and writes the reproducibility manifest for one run."""
 
-    def __init__(self, name: str, config: dict, seed: int, root: str = "runs"):
+    def __init__(self, name: str, config: dict, seed: int, root: str = "runs",
+                 final: bool = False, allow_dirty: bool = False):
+        require_clean_tree(final, allow_dirty)
         self.name = name
         self.seed = seed
         self.timestamp = _timestamp()
@@ -68,7 +114,11 @@ class RunManifest:
         self.data = {
             "name": name,
             "timestamp": self.timestamp,
+            "start_time": datetime.now(timezone.utc).isoformat(),
+            "end_time": None,
             "seed": seed,
+            "final": bool(final and not allow_dirty),
+            "allow_dirty": bool(allow_dirty),
             "config": _to_plain(config),
             "git": git_status(),
             "env": environment(),
@@ -86,6 +136,7 @@ class RunManifest:
             json.dump(_to_plain(obj), f, indent=2)
 
     def write(self):
+        self.data["end_time"] = datetime.now(timezone.utc).isoformat()
         self.save_json(self.data, "manifest.json")
         return self.dir
 

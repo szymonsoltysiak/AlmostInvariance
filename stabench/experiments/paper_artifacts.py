@@ -392,5 +392,6 @@ def build(out_root="runs", report_dir="reports/artifacts", verbose=True):
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
+        final=False, allow_dirty=False,
         report_dir="reports/artifacts"):
     return build(out_root=out_root, report_dir=report_dir)
