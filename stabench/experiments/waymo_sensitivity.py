@@ -94,7 +94,7 @@ def _load(cache_dir, n_points, max_observations, min_points, seed, device):
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
-        final=False, allow_dirty=False,
+        final=False, allow_dirty=False, category="vehicle",
         cache_dir=DEFAULT_CACHE, n_points=256, min_points=10,
         max_observations=6000, radii=RADII, restarts=16, batch=512):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -104,14 +104,14 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         restarts = 4
     cfg = dict(experiment="waymo_sensitivity", seed=seed, device=device,
                dataset="waymo", dataset_version="2.0.1", split="validation",
-               category="VEHICLE", n_points_resampled=n_points,
+               category=category.upper(), n_points_resampled=n_points,
                min_points=min_points, max_observations=max_observations,
                radii_total_norm_m=list(radii),
                radii_per_point_rms_m=[float(r / np.sqrt(n_points)) for r in radii],
                restarts=restarts,
                sensitivity_estimator="robust_object_sensitivity (Dirac-embedded, "
                                      "gradient-free, multi-restart)")
-    man = RunManifest("waymo-sensitivity", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
+    man = RunManifest(f"waymo-sensitivity-{category}", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()          # provenance first: a later error must not lose it
     gen = torch.Generator(device=device).manual_seed(seed)

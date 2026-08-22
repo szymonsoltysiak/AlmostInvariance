@@ -150,18 +150,25 @@ def main(argv=None):
                          "directory so vehicle and pedestrian analyses stay "
                          "separable while sharing the pipeline.")
 
-    wp = sub.add_parser("waymo-population"); _common(wp)
+    def _cat(pp):
+        pp.add_argument("--category", default="vehicle",
+                        choices=["vehicle", "pedestrian"],
+                        help="which cached object class to analyse; both use "
+                             "the identical pipeline, so the comparison is a "
+                             "natural control holding everything but class fixed")
+
+    wp = sub.add_parser("waymo-population"); _common(wp); _cat(wp)
     wp.add_argument("--n-points", type=int, default=256)
     wp.add_argument("--min-points", type=int, default=1)
     wp.add_argument("--max-observations", type=int, default=None)
 
-    ws = sub.add_parser("waymo-sensitivity"); _common(ws)
+    ws = sub.add_parser("waymo-sensitivity"); _common(ws); _cat(ws)
     ws.add_argument("--n-points", type=int, default=256)
     ws.add_argument("--min-points", type=int, default=10)
     ws.add_argument("--max-observations", type=int, default=6000)
     ws.add_argument("--restarts", type=int, default=16)
 
-    wt = sub.add_parser("waymo-temporal"); _common(wt)
+    wt = sub.add_parser("waymo-temporal"); _common(wt); _cat(wt)
     wt.add_argument("--n-points", type=int, default=256)
     wt.add_argument("--min-points", type=int, default=10)
     wt.add_argument("--min-track-length", type=int, default=20)
@@ -191,6 +198,11 @@ def main(argv=None):
 
     args = parser.parse_args(argv)
     from . import experiments as X
+
+    def _cache_for(cat):
+        import os
+        return os.path.join(os.environ.get("STABENCH_DATA", "data"), "cache",
+                            f"waymo-2.0.1-validation-{cat}")
 
     if args.cmd == "list":
         print(__doc__)
@@ -286,15 +298,21 @@ def main(argv=None):
     elif args.cmd == "frontiers":
         X.frontiers.run(**kw)
     elif args.cmd == "waymo-population":
+        kw["cache_dir"] = _cache_for(args.category)
+        kw["category"] = args.category
         X.waymo_population.run(n_points=args.n_points,
                                min_points=args.min_points,
                                max_observations=args.max_observations, **kw)
     elif args.cmd == "waymo-sensitivity":
+        kw["cache_dir"] = _cache_for(args.category)
+        kw["category"] = args.category
         X.waymo_sensitivity.run(n_points=args.n_points,
                                 min_points=args.min_points,
                                 max_observations=args.max_observations,
                                 restarts=args.restarts, **kw)
     elif args.cmd == "waymo-temporal":
+        kw["cache_dir"] = _cache_for(args.category)
+        kw["category"] = args.category
         X.waymo_temporal.run(n_points=args.n_points, min_points=args.min_points,
                              min_track_length=args.min_track_length,
                              max_tracks=args.max_tracks,

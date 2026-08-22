@@ -143,7 +143,7 @@ def _refinement_test(method, group, cloud_a, cloud_b, n_points, device,
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
-        final=False, allow_dirty=False,
+        final=False, allow_dirty=False, category="vehicle",
         cache_dir=DEFAULT_CACHE, n_points=256, min_points=10,
         min_track_length=20, max_tracks=None, n_case_studies=8):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -152,14 +152,14 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         n_case_studies = 3
     cfg = dict(experiment="waymo_temporal", seed=seed, device=device,
                dataset="waymo", dataset_version="2.0.1", split="validation",
-               category="VEHICLE", n_points_resampled=n_points,
+               category=category.upper(), n_points_resampled=n_points,
                min_points=min_points, min_track_length=min_track_length,
                jump_thresholds_deg=list(JUMP_THRESHOLDS),
                frame_convention=("crops are in the box-local frame: the "
                                  "annotated heading is already removed, so a "
                                  "perfect canonicalizer would give a constant "
                                  "pose and any increment is estimator behaviour"))
-    man = RunManifest("waymo-temporal", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
+    man = RunManifest(f"waymo-temporal-{category}", cfg, seed, root=out_root, final=final, allow_dirty=allow_dirty)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
     man.write()          # provenance first: a later error must not lose it
 
