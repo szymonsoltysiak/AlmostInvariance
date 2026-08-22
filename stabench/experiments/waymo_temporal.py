@@ -63,6 +63,53 @@ DEFAULT_CACHE = os.path.join(os.environ.get("STABENCH_DATA", "data"), "cache",
 JUMP_THRESHOLDS = (30.0, 60.0, 90.0, 150.0)
 
 
+def _clustered_contrast(delta, score, tracks, kind="ratio", thresh=90.0,
+                        near=0.05, far=0.2, n_boot=600, seed=0):
+    """Track-clustered CI for the near/far risk ratio or risk difference.
+
+    Resampling tracks (not steps) and recomputing both arms inside each
+    resample keeps the two arms paired within the same bootstrap draw, which is
+    what makes the interval on their ratio or difference honest.
+    """
+    uniq, inv = np.unique(tracks, return_inverse=True)
+    order = np.argsort(inv, kind="stable")
+    counts = np.bincount(inv, minlength=uniq.size)
+    offsets = np.concatenate([[0], np.cumsum(counts)[:-1]])
+    rng = np.random.default_rng(seed)
+
+    def stat(idx):
+        d, s = delta[idx], score[idx]
+        n, f = s < near, s > far
+        if n.sum() < 1 or f.sum() < 1:
+            return np.nan
+        rn = float((d[n] > thresh).mean())
+        rf = float((d[f] > thresh).mean())
+        if kind == "ratio":
+            return rn / rf if rf > 0 else np.nan
+        return rn - rf
+
+    obs = stat(np.arange(delta.size))
+    vals = np.empty(n_boot)
+    for t in range(n_boot):
+        pick = rng.integers(0, uniq.size, size=uniq.size)
+        c = counts[pick]
+        total = int(c.sum())
+        if total == 0:
+            vals[t] = np.nan
+            continue
+        within = np.arange(total) - np.repeat(np.cumsum(c) - c, c)
+        sel = order[np.repeat(offsets[pick], c) + within]
+        vals[t] = stat(sel)
+    fin = vals[np.isfinite(vals)]
+    lo, hi = (np.quantile(fin, [0.025, 0.975]) if fin.size
+              else (np.nan, np.nan))
+    return {"estimate": float(obs), "ci95": [float(lo), float(hi)],
+            "kind": kind, "threshold_deg": thresh,
+            "near_below": near, "far_above": far,
+            "n_groups": int(uniq.size), "n_boot_finite": int(fin.size),
+            "bootstrap": "track-clustered"}
+
+
 def _track_series(method, x, group):
     """Per-step diagnostics for one track's clouds ``x`` (T, N, 3)."""
     with torch.no_grad():
@@ -98,7 +145,7 @@ def _track_series(method, x, group):
 
 
 def _refinement_test(method, group, cloud_a, cloud_b, n_points, device,
-                     resolutions=(8, 16, 32, 64, 128)):
+                     resolutions=(16, 32, 64, 128, 256, 512)):
     """Is a discovered jump a true discontinuity or a steep continuous change?
 
     Real LiDAR is sampled at 10 Hz, so time itself cannot be refined.  Instead a
@@ -129,15 +176,42 @@ def _refinement_test(method, group, cloud_a, cloud_b, n_points, device,
         rows.append({"resolution": n, "step": step,
                      "max_adjacent_change": mx,
                      "change_over_step": mx / step})
-    finest, coarsest = rows[-1]["max_adjacent_change"], rows[0]["max_adjacent_change"]
-    quots = [r["change_over_step"] for r in rows]
-    is_jump = finest > 0.5 * coarsest and finest > 1e-3
-    verdict = ("jump (persists under refinement)" if is_jump else
-               ("steep_continuous (change shrinks, change/step grows)"
-                if quots[-1] > 2 * quots[0] else "smooth"))
-    return {"per_resolution": rows, "verdict": verdict,
+    changes = np.array([r["max_adjacent_change"] for r in rows], dtype=float)
+    quots = np.array([r["change_over_step"] for r in rows], dtype=float)
+    finest, coarsest = float(changes[-1]), float(changes[0])
+
+    # Three-way classification (§11).  Not every event is forced into
+    # jump-or-smooth: a transition whose refinement trend is neither stable nor
+    # consistently decreasing is reported as numerically unresolved rather than
+    # assigned to whichever class it is closer to.
+    hi = changes[len(changes) // 2:]
+    monotone_down = bool(np.all(np.diff(changes) <= 1e-9))
+    plateau = float(hi.std() / (hi.mean() + 1e-12)) if hi.mean() > 0 else np.inf
+    shrink = finest / (coarsest + 1e-12)
+
+    if finest > 1e-3 and plateau < 0.25 and shrink > 0.5:
+        verdict = "jump"          # bounded away from zero, and settled there
+        why = (f"max adjacent change plateaus at {finest:.4g} "
+               f"(relative spread {plateau:.3f} over the finer half) and retains "
+               f"{100*shrink:.0f}% of its coarsest value")
+    elif monotone_down and shrink < 0.2:
+        verdict = "smooth"        # consistently decreasing toward zero
+        why = (f"max adjacent change decreases monotonically to {finest:.4g}, "
+               f"{100*shrink:.1f}% of its coarsest value")
+    elif shrink < 0.5 and quots[-1] > 2 * quots[0]:
+        verdict = "smooth"        # shrinking while the quotient grows: steep
+        why = (f"change shrinks to {100*shrink:.1f}% while change/step grows "
+               f"{quots[-1]/(quots[0]+1e-12):.1f}x -- steep but continuous")
+    else:
+        verdict = "unresolved"
+        why = (f"refinement trend is neither a stable plateau nor a consistent "
+               f"decrease (shrink {shrink:.2f}, relative spread {plateau:.2f}); "
+               f"not assigned to either class")
+    return {"per_resolution": rows, "verdict": verdict, "reason": why,
             "max_change_finest": finest, "max_change_coarsest": coarsest,
-            "quotient_growth": quots[-1] / (quots[0] + 1e-12),
+            "shrink_ratio": shrink, "plateau_rel_spread": plateau,
+            "monotone_decreasing": monotone_down,
+            "quotient_growth": float(quots[-1] / (quots[0] + 1e-12)),
             "path": "linear interpolation between two consecutive real "
                     "observations (synthetic path, not a physical trajectory)"}
 
@@ -286,6 +360,34 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                     "rate": float(ev.mean()), "n_events": int(ev.sum()),
                     "ci95_track_clustered": ci["ci95"],
                     "n_tracks": ci["n_groups"]}
+            # ---- §10: track-clustered uncertainty on every headline rate ----
+            # The statistical unit is the TRACK, not the frame: consecutive
+            # steps within a track are strongly correlated, so a frame-level IID
+            # bootstrap would understate every interval. Each resample draws
+            # tracks with replacement and takes all their eligible steps.
+            entry["clustered_intervals"] = {}
+            tids = dd["track_id"][finite]
+            for th in JUMP_THRESHOLDS:
+                ev = (dv > th).astype(float)
+                entry["clustered_intervals"][f">{th}deg"] = grouped_bootstrap_ci(
+                    ev, tids, n_boot=600, seed=seed)
+            for cname in ("s_yaw", "s_sign", "s_joint"):
+                cv = dd[cname][finite]
+                near, far = cv < 0.05, cv > 0.2
+                blk = {}
+                for nm, m in (("near", near), ("far", far)):
+                    if m.sum() > 5:
+                        blk[f"P(>90)|{nm}"] = grouped_bootstrap_ci(
+                            (dv[m] > 90).astype(float), tids[m], n_boot=600,
+                            seed=seed)
+                # risk ratio and risk difference, both with clustered intervals
+                if near.sum() > 5 and far.sum() > 5:
+                    blk["risk_ratio"] = _clustered_contrast(
+                        dv, cv, tids, kind="ratio", seed=seed)
+                    blk["risk_difference"] = _clustered_contrast(
+                        dv, cv, tids, kind="difference", seed=seed)
+                entry["clustered_intervals"][cname] = blk
+
             # conditioned on each degeneracy channel
             entry["jump_rate_conditioned"] = {}
             for cname in ("s_yaw", "s_sign", "s_joint"):
@@ -351,20 +453,47 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
     candidates.sort(key=lambda t: (-t[0], -t[1]))
     refine, case_studies = [], []
     hard = methods["yaw-hard-pca"]
-    for jump, _negsign, log, tid, step in candidates[:n_case_studies]:
+
+    # §11: test the largest events AND a random sample of >90-degree events, so
+    # the refinement verdicts are not conditioned on being extreme.  Sampling is
+    # seeded, so the set is reproducible.
+    n_top = n_case_studies if quick else 25
+    n_rand = 0 if quick else 25
+    big = [c for c in candidates if c[0] > 90.0]
+    top = candidates[:n_top]
+    rest = [c for c in big if c not in top]
+    rng_r = np.random.default_rng(seed)
+    rand = ([rest[i] for i in rng_r.choice(len(rest), min(n_rand, len(rest)),
+                                           replace=False)] if rest else [])
+    selection = [("top", c) for c in top] + [("random>90", c) for c in rand]
+    print(f"[waymo-temporal] refinement: {len(top)} largest + {len(rand)} "
+          f"random >90-degree events (of {len(big)} such events)", flush=True)
+    for origin, (jump, _negsign, log, tid, step) in selection:
         pts, meta = load_track(log, tid)
         if pts is None or step + 1 >= len(pts):
             continue
         rt = _refinement_test(hard, group, pts[step], pts[step + 1], n_points,
                               device)
-        refine.append({"track": tid, "log": log, "step": step,
+        refine.append({"track": tid, "log": log, "step": step, "origin": origin,
                        "observed_jump_deg": jump, **rt})
-        case_studies.append((log, tid, step, jump))
+        if origin == "top":
+            case_studies.append((log, tid, step, jump))
     results["refinement_tests"] = refine
-    verdicts = [r["verdict"].split()[0] for r in refine]
+    verdicts = [r["verdict"] for r in refine]
+    by_origin = {}
+    for o in ("top", "random>90"):
+        vs = [r["verdict"] for r in refine if r.get("origin") == o]
+        if vs:
+            by_origin[o] = {v: vs.count(v) for v in set(vs)}
     results["refinement_summary"] = {
         "n_tested": len(refine),
+        "resolutions": [16, 32, 64, 128, 256, 512],
         "verdicts": {v: verdicts.count(v) for v in set(verdicts)},
+        "verdicts_by_origin": by_origin,
+        "classification": ("three-way: 'jump' if the maximum adjacent change "
+                           "plateaus away from zero, 'smooth' if it decreases "
+                           "consistently toward zero, 'unresolved' otherwise -- "
+                           "events are not forced into one of the first two"),
         "interpretation": (
             "a 'jump' verdict means the maximum adjacent output change stayed "
             "bounded away from zero as the interpolation step shrank, i.e. the "
