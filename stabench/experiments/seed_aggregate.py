@@ -128,7 +128,6 @@ def paired_within_seed(name, baseline, out_root="runs", require_final=True,
     interval is therefore computed per seed and the per-seed differences are then
     summarised, rather than pooling examples across seeds.
     """
-    from ..stats import paired_bootstrap_ci
     by_seed, _ = collect(name, out_root, require_final)
     out = {"baseline": baseline, "metric": metric, "per_seed": {}}
     for seed, blob in sorted(by_seed.items()):

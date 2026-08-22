@@ -157,3 +157,79 @@ def test_nan_handling_everywhere():
     assert grouped_bootstrap_ci(v, np.arange(5), n_boot=50)["n"] == 3
     assert np.isfinite(spearman(v, np.array([1.0, 2, 3, 4, 5])))
     assert paired_bootstrap_ci(v, v * 2, n_boot=50)["n"] == 3
+
+
+def _fake_run(root, name, fname, seed, methods, final=True):
+    """Write a minimal run directory that seed aggregation will accept."""
+    import json
+    import os
+    d = os.path.join(root, f"{name}-2026010{seed + 1}-000000")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, fname), "w") as f:
+        json.dump({"methods": methods}, f)
+    with open(os.path.join(d, "manifest.json"), "w") as f:
+        json.dump({"name": name, "seed": seed, "final": final,
+                   "git": {"commit": "abc", "dirty": False}}, f)
+    return d
+
+
+def test_seed_aggregate_reports_mean_and_seed_std(tmp_path):
+    """Three seeds must give mean plus the across-seed std, not a pooled CI."""
+    import numpy as np
+
+    from stabench.experiments import seed_aggregate as SA
+
+    vals = {0: 0.4712, 1: 0.4610, 2: 0.4805}
+    for s, v in vals.items():
+        _fake_run(str(tmp_path), "waymo-retrieval", "waymo_retrieval.json", s,
+                  {"no-canon": {"recall1": v}, "hard-pca": {"recall1": v - 0.01}})
+
+    agg = SA.aggregate("waymo_retrieval", out_root=str(tmp_path))
+    assert agg["complete"] and agg["seeds_present"] == [0, 1, 2]
+    assert agg["seeds_missing"] == []
+    rec = agg["methods"]["no-canon"]["recall1"]
+    assert rec["n_seeds"] == 3
+    arr = np.array(list(vals.values()))
+    assert rec["mean"] == pytest.approx(arr.mean())
+    # ddof=1: the spread over three seeds, not a within-run bootstrap width.
+    assert rec["std"] == pytest.approx(arr.std(ddof=1))
+    assert rec["per_seed"] == {"0": vals[0], "1": vals[1], "2": vals[2]}
+
+
+def test_seed_aggregate_ignores_non_final_runs(tmp_path):
+    """A development run must never contribute to a paper-facing aggregate."""
+    from stabench.experiments import seed_aggregate as SA
+
+    _fake_run(str(tmp_path), "pcam", "pcam.json", 0, {"m": {"accuracy": 0.8}})
+    _fake_run(str(tmp_path), "pcam", "pcam.json", 1, {"m": {"accuracy": 0.9}},
+              final=False)
+
+    agg = SA.aggregate("pcam", out_root=str(tmp_path))
+    assert agg["seeds_present"] == [0]
+    assert 1 in agg["seeds_missing"]
+    assert agg["methods"]["m"]["accuracy"]["per_seed"] == {"0": 0.8}
+
+
+def test_paired_differences_are_taken_within_each_seed(tmp_path):
+    """The contrast is formed inside a seed, then summarised across seeds."""
+    import numpy as np
+
+    from stabench.experiments import seed_aggregate as SA
+
+    base = {0: 0.50, 1: 0.40, 2: 0.60}
+    other = {0: 0.52, 1: 0.41, 2: 0.63}
+    for s in (0, 1, 2):
+        _fake_run(str(tmp_path), "waymo-retrieval", "waymo_retrieval.json", s,
+                  {"no-canon": {"recall1": base[s]},
+                   "hard-pca": {"recall1": other[s]}})
+
+    out = SA.paired_within_seed("waymo_retrieval", "no-canon",
+                                out_root=str(tmp_path))
+    d = out["per_seed"]["hard-pca"]
+    diffs = np.array([other[s] - base[s] for s in (0, 1, 2)])
+    assert d["_n_seeds"] == 3
+    assert d["_mean"] == pytest.approx(diffs.mean())
+    assert d["_std"] == pytest.approx(diffs.std(ddof=1))
+    # Each seed's own difference is retained, so a seed-dependent sign shows up.
+    for s in (0, 1, 2):
+        assert d[str(s)] == pytest.approx(other[s] - base[s])
