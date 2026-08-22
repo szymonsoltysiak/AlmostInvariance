@@ -270,6 +270,8 @@ def _force_sensitivity(pipeline, records, device, f_scale, radii, restarts,
     out["s_pca"] = []
     out["molecule"] = []
     out["jac_canon"] = []
+    out["s_canon"] = []
+    out["s_canon"] = []
     seen = 0
     for R, E, F, Z, meta in spice.uniform_batches(records, batch_size=batch_size):
         if seen >= max_conformers:
@@ -293,19 +295,37 @@ def _force_sensitivity(pipeline, records, device, f_scale, radii, restarts,
             out[f"S_F[r={r}]"].append(worst.cpu().numpy())
         out["s_pca"].append(pca3_gaps(R)["s_pca"].cpu().numpy())
         out["molecule"].append(np.array(meta["molecule_key"], dtype=object))
-        # local Jacobian spectral norm of the canonicalization map itself
+        # Local sensitivity of the PREPROCESSING MAP itself, measured for every
+        # method on the same footing (§17).  For a canonicalization arm this is
+        # the canonicalizer's own Jacobian; for raw / augmentation / invariant /
+        # group-averaging arms the preprocessing is centring alone, whose
+        # sensitivity is ~1 by construction.  Measuring all of them the same way
+        # is what lets the force-sensitivity tail be attributed to the
+        # canonicalizer rather than merely correlated with degeneracy.
+        from ..metrics import robust_object_sensitivity
         if pipeline.mode == "canon":
             from ..metrics import jacobian_sensitivity
             from ..methods.base import as_canonical_fn
+            fn = as_canonical_fn(pipeline.method, pipeline.group)
             try:
-                jc = jacobian_sensitivity(
-                    as_canonical_fn(pipeline.method, pipeline.group),
-                    R.clone())["per_example"].detach().cpu().numpy()
+                jc = jacobian_sensitivity(fn, R.clone())["per_example"] \
+                    .detach().cpu().numpy()
             except Exception:
                 jc = np.full(B, np.nan)
+            with torch.enable_grad():
+                pass
+            sc = robust_object_sensitivity(
+                fn, R.clone(), r=radii[len(radii) // 2],
+                restarts=max(4, restarts // 2))["per_example"].cpu().numpy()
         else:
+            def centre(z):
+                return z - z.mean(dim=1, keepdim=True)
             jc = np.full(B, np.nan)
+            sc = robust_object_sensitivity(
+                centre, R.clone(), r=radii[len(radii) // 2],
+                restarts=max(4, restarts // 2))["per_example"].cpu().numpy()
         out["jac_canon"].append(jc)
+        out["s_canon"].append(sc)
         seen += B
     return {k: (np.concatenate(v) if v else np.array([])) for k, v in out.items()}
 
@@ -574,6 +594,40 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                          "over the ambiguous poses, i.e. uncertainty has "
                          "replaced a pose choice"),
             }
+        # §17: canonicalizer sensitivity against force sensitivity, binned and
+        # correlated, plus the same relationship split by s_PCA quantile.
+        sc = fs.get("s_canon", np.array([]))
+        sfv = fs.get(f"S_F[r={radii[len(radii)//2]}]", np.array([]))
+        if sc.size and sfv.size and sc.size == sfv.size:
+            ss = fs["s_pca"]
+            q = np.quantile(ss, [0.25, 0.5, 0.75])
+            entry["canon_sensitivity_vs_force_sensitivity"] = {
+                "spearman": spearman_ci(sc, sfv, n_boot=300, seed=seed,
+                                        groups=fs["molecule"]),
+                "bins_force_vs_canon": conditioned_bins(sc, sfv, n_bins=8,
+                                                        mode="log"),
+                "canon_sensitivity": {
+                    "median": float(np.median(sc)),
+                    "p95": float(np.quantile(sc, 0.95)),
+                    "p99": float(np.quantile(sc, 0.99)),
+                    "max": float(sc.max())},
+                "by_s_pca_quantile": [
+                    {"s_pca_range": [float(lo), float(hi)],
+                     "n": int(m.sum()),
+                     "spearman": spearman_ci(sc[m], sfv[m], n_boot=200,
+                                             seed=seed)["spearman"]
+                     if m.sum() > 20 else float("nan"),
+                     "median_canon_sens": float(np.median(sc[m])) if m.sum() else float("nan"),
+                     "median_force_sens": float(np.median(sfv[m])) if m.sum() else float("nan")}
+                    for lo, hi, m in [
+                        (0, q[0], ss <= q[0]),
+                        (q[0], q[1], (ss > q[0]) & (ss <= q[1])),
+                        (q[1], q[2], (ss > q[1]) & (ss <= q[2])),
+                        (q[2], np.inf, ss > q[2])]],
+                "note": ("measured for every method on the same footing: the "
+                         "canonicalizer's own map for canonicalization arms, and "
+                         "centring alone for arms that do not canonicalize"),
+            }
         jc = fs.get("jac_canon", np.array([]))
         if jc.size and np.isfinite(jc).any():
             fin = np.isfinite(jc)
@@ -614,6 +668,19 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
 
     man.write()          # provenance first: a figure error must not lose it
 
+    # --- §17 figure: canonicalizer sensitivity -> force sensitivity ------
+    panels = {}
+    for name, e in ok.items():
+        blk = e.get("canon_sensitivity_vs_force_sensitivity")
+        if blk and blk["bins_force_vs_canon"].get("bins"):
+            panels[f"{name} ({e.get('n_group_evals',1)} evals)"] = \
+                blk["bins_force_vs_canon"]
+    if panels:
+        report.plot_failure_modes(
+            panels, os.path.join(fig_dir, "fig_canon_vs_force_sensitivity.png"),
+            title=("Force sensitivity against canonicalizer sensitivity "
+                   "(x = preprocessing map's own local sensitivity)"))
+
     # --- figures ---------------------------------------------------------
     r0 = radii[len(radii) // 2]
     for name, e in ok.items():
@@ -644,6 +711,22 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
             f"{e['energy_vs_force_ratio']['energy_near_over_far']:.3f} | "
             f"{e['energy_vs_force_ratio']['force_near_over_far']:.3f} | "
             f"{fsx.get('p99', float('nan')):.4g} | {e['n_group_evals']} |")
+    attr_rows = ["| method | canon $S$ p95 | canon $S$ p99 | $S_F$ p99 | "
+                 "$\\rho(S_{canon}, S_F)$ | $\\|DC\\|$ p99 |",
+                 "|---|---|---|---|---|---|"]
+    for name, e in ok.items():
+        blk = e.get("canon_sensitivity_vs_force_sensitivity")
+        if not blk:
+            continue
+        fk = next((x for x in e if x.startswith("force_sensitivity[")), None)
+        jc = e.get("canonicalizer_jacobian", {})
+        attr_rows.append(
+            f"| {name} | {blk['canon_sensitivity']['p95']:.4g} | "
+            f"{blk['canon_sensitivity']['p99']:.4g} | "
+            f"{e.get(fk, {}).get('p99', float('nan')):.4g} | "
+            f"{blk['spearman']['spearman']:+.3f} | "
+            f"{jc.get('p99', float('nan')):.4g} |")
+
     grad_rows = ["| method | $|g|$ p50 | $|g|$ p99 | $|g|$ max | clipped % | "
                  "nonfinite grad steps | nonfinite loss steps | $\\|DC\\|$ p99 |",
                  "|---" * 8 + "|"]
@@ -679,6 +762,14 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         "prediction is that the force ratio substantially exceeds the energy "
         "ratio -- an instability that the scalar energy hides and "
         "differentiation exposes.\n\n" + "\n".join(rows) +
+        ("\n\n### Canonicalizer sensitivity against force sensitivity (§17)\n\n"
+         "The preprocessing map's own local sensitivity is measured for every "
+         "method on the same footing: the canonicalizer's map for the "
+         "canonicalization arms, and centring alone for arms that do not "
+         "canonicalize. That is what lets the force-sensitivity tail be "
+         "*attributed* to the canonicalizer rather than merely observed to "
+         "correlate with degeneracy.\n\n" + "\n".join(attr_rows)
+         if len(attr_rows) > 2 else "") +
         "\n\n### Gradient diagnostics (B3)\n\n" + "\n".join(grad_rows) +
         ("\n\n### Methods that failed to run\n\n" +
          "\n".join(f"* `{k}`: {v}" for k, v in failed.items()) if failed else ""))
