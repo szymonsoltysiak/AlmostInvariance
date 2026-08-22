@@ -338,3 +338,68 @@ def test_atomic_masses_are_correct_for_common_elements():
     assert m[1] == pytest.approx(12.011, abs=1e-3)
     assert m[3] == pytest.approx(15.999, abs=1e-3)
     assert atomic_masses(torch.tensor([9999]))[0] > 0     # clamped, not crashed
+
+
+# ------------------------------------------------------- sensor occlusion (A5)
+def test_sensor_occlusion_moves_the_degeneracy_score_where_iid_dropout_does_not():
+    """The plan (§9) requires simulated sensor occlusion rather than IID dropout,
+    and the reason is measurable: a contiguous angular wedge changes the object's
+    apparent shape (and so its covariance and degeneracy score), while thinning
+    points uniformly leaves the covariance almost untouched."""
+    from stabench.metrics.degeneracy import yaw_eigengap_normalized
+    from stabench.perturbations import point_dropout, sensor_occlusion
+    torch.manual_seed(0)
+    x = (torch.randn(1, 3000, 3) * torch.tensor([2.5, 0.9, 0.7])
+         + torch.tensor([20.0, 3.0, 0.0]))
+    base = float(yaw_eigengap_normalized(x))
+    occ, mask = sensor_occlusion(x, 0.4, return_mask=True)
+    keep_frac = float(mask.float().mean())
+    assert 0.0 < keep_frac < 1.0                      # actually removed points
+    drop = point_dropout(x, 1 - keep_frac,
+                         generator=torch.Generator().manual_seed(1))
+    d_occ = abs(float(yaw_eigengap_normalized(occ)) - base)
+    d_iid = abs(float(yaw_eigengap_normalized(drop)) - base)
+    assert d_occ > 3 * d_iid
+
+
+def test_sensor_occlusion_is_monotone_in_alpha_and_never_empties_the_cloud():
+    from stabench.perturbations import sensor_occlusion
+    torch.manual_seed(1)
+    x = (torch.randn(2, 2000, 3) * torch.tensor([2.0, 1.0, 0.8])
+         + torch.tensor([15.0, -4.0, 0.0]))
+    kept = []
+    for a in (0.0, 0.25, 0.5, 0.75, 1.0):
+        out, mask = sensor_occlusion(x, a, return_mask=True)
+        kept.append(int(mask.sum()))
+        assert out.shape == x.shape                    # shape is preserved
+        assert torch.isfinite(out).all()
+        assert int(mask.sum(dim=1).min()) >= 4         # never fully emptied
+    assert kept == sorted(kept, reverse=True)          # monotone in alpha
+
+
+def test_sensor_occlusion_alpha_zero_is_the_identity():
+    from stabench.perturbations import sensor_occlusion
+    x = torch.randn(2, 500, 3) + torch.tensor([10.0, 0.0, 0.0])
+    assert torch.allclose(sensor_occlusion(x, 0.0), x)
+
+
+def test_sensor_occlusion_removes_a_contiguous_wedge_not_a_random_subset():
+    """The removed set must be contiguous in azimuth -- that is what makes it a
+    model of an occluder rather than of noise."""
+    from stabench.perturbations import sensor_occlusion
+    torch.manual_seed(2)
+    x = torch.randn(1, 1500, 3) * 2.0 + torch.tensor([12.0, 0.0, 0.0])
+    _, mask = sensor_occlusion(x, 0.5, return_mask=True)
+    rel = x[0]
+    az = torch.atan2(rel[:, 1], rel[:, 0])
+    centre = torch.atan2(rel[:, 1].mean(), rel[:, 0].mean())
+    delta = torch.remainder(az - centre + math.pi, 2 * math.pi) - math.pi
+    removed, keptd = delta[~mask[0]].abs(), delta[mask[0]].abs()
+    # every removed point is angularly closer to the wedge centre than every
+    # kept point: the removed set is exactly an interval in azimuth
+    assert float(removed.max()) <= float(keptd.min()) + 1e-6
+
+
+def test_sensor_occlusion_is_registered_in_the_perturbation_table():
+    from stabench.perturbations import PERTURBATIONS
+    assert "sensor_occlusion" in PERTURBATIONS

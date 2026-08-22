@@ -223,6 +223,16 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                                                       mode="quantile"),
                     # power law over the documented range where s is resolved
                     "powerlaw": loglog_fit(cvals, sens, n_boot=400, seed=seed),
+                    # Also fit over RESTRICTED ranges (plan §20). A single global fit
+                    # is the wrong model: the blow-up is confined to small s, so a
+                    # full-range fit understates the exponent and fits badly. Each
+                    # range carries its R^2 and its n, because near-Sigma bins hold
+                    # few observations and an exponent from a handful of points must
+                    # not be quoted as tight. The exponent is never forced to 1.
+                    "powerlaw_by_range": {
+                        f"s<{hi}": loglog_fit(cvals, sens, n_boot=400,
+                                              seed=seed, fit_range=(1e-9, hi))
+                        for hi in (0.3, 0.1, 0.05)},
                     # confounder control (§21)
                     "stratified_by_n_points": stratified_spearman(
                         1.0 / (cvals + 1e-6), sens, cov["n_points"], n_strata=5),
@@ -384,6 +394,23 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         pose_rows.append(f"| {label} | {p['median']:.3g} | {p['p95']:.3g} | "
                          f"{p['p99']:.3g} | {p['max']:.3g} |")
 
+    pl_rows = ["| method | channel | range | slope | CI95 | $R^2$ | n |",
+               "|---|---|---|---|---|---|---|"]
+    for label, e in results.items():
+        if label.startswith("_") or f"r={r0}" not in e:
+            continue
+        for cname in ("s_yaw", "s_sign"):
+            ch = e[f"r={r0}"]["channels"][cname]
+            ranges = [("full", ch["powerlaw"])] + list(
+                ch.get("powerlaw_by_range", {}).items())
+            for rng, fit in ranges:
+                ci = fit.get("ci95", [float("nan")] * 2)
+                pl_rows.append(
+                    f"| {label} | {cname} | {rng} | "
+                    f"{fit.get('slope', float('nan')):.3f} | "
+                    f"[{ci[0]:.2f}, {ci[1]:.2f}] | "
+                    f"{fit.get('r2', float('nan')):.3f} | {fit.get('n', 0)} |")
+
     body = (
         f"{n:,} vehicle observations, {len(set(track_id.tolist())):,} tracks, "
         f"{n_logs} segments. Sensitivity radius {r0} m total-norm "
@@ -414,6 +441,13 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         "For a near-symmetric object a 180-degree flip is a huge *pose* event "
         "but a small *object* change, so object-space sensitivity alone can hide "
         "a tear.\n\n" + "\n".join(pose_rows) +
+        "\n\n### Power-law fits over documented ranges (§20)\n\n"
+        "A single global fit is the wrong model: the blow-up is confined "
+        "to small $s$. Each range is reported with its $R^2$ **and its "
+        "$n$** -- near-$\\Sigma$ bins hold few observations because real "
+        "vehicles rarely approach the eigengap stratum, so a good $R^2$ "
+        "from a handful of points is not a tight exponent estimate. The "
+        "exponent is not forced to equal one.\n\n" + "\n".join(pl_rows) +
         f"\n\n### Restart convergence (plan §22)\n\n"
         f"`{results['_restart_convergence']['verdict']}`\n\n"
         f"```json\n{ {k: v for k, v in results['_restart_convergence'].items() if k != 'verdict'} }\n```")

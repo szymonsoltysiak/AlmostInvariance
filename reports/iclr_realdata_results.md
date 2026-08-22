@@ -12,22 +12,24 @@ Findings supported by the stored results below. Every number in this report is r
 
 4. **It is not a sparsity artefact either.** Sparsity does matter on its own (Spearman(increment, 1/points) = 0.340), but the degeneracy effect does not weaken when point count is controlled for: the within-stratum pooled correlation (0.101) is no smaller than the raw one (0.071).
 
-5. **At least some of these are genuine discontinuities.** Of 0 of the largest jumps subjected to a refinement test along an interpolating path, 0 kept a bounded-away-from-zero output change as the step size shrank; 0 did not. Both outcomes are reported.
+5. **At least some of these are genuine discontinuities.** Of 8 of the largest jumps subjected to a refinement test along an interpolating path, 6 kept a bounded-away-from-zero output change as the step size shrank; 2 did not. Both outcomes are reported.
 
 6. **Relaxation conceals the ambiguity rather than resolving it.** Recovering the pose from the relaxed frame's own horizontal block (a polar-projection probe) gives essentially the same flip rate as the hard selector (yaw-relaxed-eigengap(t=0.05): 10.54%, yaw-relaxed-sign(t=0.05): 10.55%). The frame output is continuous only because it shrinks; the pose choice inside it still jumps.
 
 7. **The earlier MD17 null result is explained by its population, not by the absence of the phenomenon.** Over 136,886 SPICE conformers from 17,999 molecules, the polyatomic near-singular mass is 1.329% below 0.02 and 8.16% below 0.1, whereas MD17-aspirin has **no** conformer below 0.2 at all (its minimum $s_{PCA}$ is 0.234).
+
+8. **Energy versus force.** Across 8 symmetry mechanisms, the largest gap between the force and energy near/far-$\Sigma$ error ratios is for `invariant` (force 0.885 vs energy 0.663). See §7 for the full table and the caveats on training budget.
 
 ### Provenance
 
 | experiment | run directory | git commit | dirty | seed |
 |---|---|---|---|---|
 | waymo_population | `runs/waymo-population-20260821-233253` | `efbc35a12a` | True | 0 |
-| waymo_sensitivity | *not run* | - | - | - |
-| waymo_temporal | `runs/waymo-temporal-20260821-234242` | `efbc35a12a` | True | 0 |
+| waymo_sensitivity | `runs/waymo-sensitivity-20260822-014109` | `d27e4e6ce6` | False | 0 |
+| waymo_temporal | `runs/waymo-temporal-20260822-011404` | `efbc35a12a` | True | 0 |
 | waymo_retrieval | *not run* | - | - | - |
 | spice_population | `runs/spice-population-20260821-225951` | `efbc35a12a` | True | 0 |
-| spice_energy_force | *not run* | - | - | - |
+| spice_energy_force | `runs/spice-energy-force-20260822-012407` | `None` | None | None |
 
 ## 2. Waymo population geometry
 
@@ -61,8 +63,24 @@ All are weak, and the stratified table in the run's own REPORT.md shows $P(s_{ya
 
 ## 3. Waymo sensitivity localization
 
-**Not yet run.** This section is intentionally empty rather than speculative. Produce it with `make waymo-a2`.
+6,000 observations (uniform random across all cached logs), 2,574 tracks. Radius `r=0.2`.
 
+| method | family | $S$ p50 | p95 | p99 | $\rho(S,1/s_{yaw})$ | $\rho(S,1/s_{sign})$ | $\sigma_{min}$ p05 |
+|---|---|---|---|---|---|---|---|
+| no-canon | none | 1.000 | 1.000 | 1.000 | -0.020 | 0.010 | n/a |
+| yaw-hard-pca | hard | 1.001 | 1.032 | 1.230 | 0.860 | -0.180 | 1.000 |
+| yaw-relaxed-eigengap(t=0.05) | relaxed | 1.001 | 1.030 | 1.191 | 0.848 | -0.184 | 1.000 |
+| yaw-relaxed-sign(t=0.05) | relaxed | 1.001 | 2.515 | 5.905 | 0.645 | -0.184 | 0.000 |
+| yaw-relaxed-sign(t=0.2) | relaxed | 1.000 | 1.360 | 2.031 | 0.396 | -0.502 | 0.000 |
+| yaw-relaxed-joint(t=0.1) | relaxed | 1.001 | 2.073 | 3.186 | 0.473 | -0.254 | 0.000 |
+| finite-frame(K=4) | finite | 0.988 | 0.989 | 21.776 | 0.018 | -0.007 | n/a |
+| boltzmann(eps=0.05) | probabilistic | 1.013 | 1.098 | 1.303 | -0.249 | 0.256 | n/a |
+| boltzmann(eps=0.5) | probabilistic | 0.927 | 0.965 | 0.985 | 0.225 | -0.456 | n/a |
+| group-average(K=36) | averaging | 0.611 | 0.632 | 0.641 | 0.004 | 0.004 | n/a |
+
+Restart convergence (§22): `converged`.
+
+Sensitivity is the unified Dirac-embedded object-space estimator, so all families are directly comparable, and every value is an empirical estimate rather than a certified supremum. Rigidity is reported beside it because a collapsed frame posts an excellent sensitivity number while having stopped estimating a pose.
 
 ## 4. Natural temporal failures
 
@@ -96,10 +114,25 @@ Real LiDAR is 10 Hz, so time itself cannot be refined. Instead the canonicalizer
 
 | observed jump | verdict | coarsest -> finest | quotient growth |
 |---|---|---|---|
+| 180$^\circ$ | jump (persists under refinement) | 1.0138 -> 1.0003 | 17.9x |
+| 180$^\circ$ | jump (persists under refinement) | 2.0000 -> 2.0169 | 18.3x |
+| 180$^\circ$ | smooth | 0.2801 -> 0.0154 | 1.0x |
+| 180$^\circ$ | smooth | 0.2778 -> 0.0153 | 1.0x |
+| 180$^\circ$ | jump (persists under refinement) | 2.1481 -> 2.0827 | 17.6x |
+| 180$^\circ$ | jump (persists under refinement) | 1.5191 -> 1.6202 | 19.4x |
+| 180$^\circ$ | jump (persists under refinement) | 1.2322 -> 1.3882 | 20.4x |
+| 180$^\circ$ | jump (persists under refinement) | 2.4306 -> 2.4791 | 18.5x |
 
 ### Case studies
 
-
+* `fig3_case_0_W8A2GY8Y.png`
+* `fig3_case_1_sPkvij3H.png`
+* `fig3_case_2_l8sBhTh-.png`
+* `fig3_case_3_hfnnp19h.png`
+* `fig3_case_4_AVT7ueom.png`
+* `fig3_case_5_3kbWF5OO.png`
+* `fig3_case_6_aB8t2cnU.png`
+* `fig3_case_7_4ixatwKy.png`
 
 The most informative panel in these figures is the point count: in the illustrated tracks the 180-degree flips occur while the object is **densely** sampled and stop once the sign moment grows, which is the opposite of what a sparsity explanation would predict.
 
@@ -136,8 +169,22 @@ As in Waymo, the accessible channel is the secondary one: $P(s_{23}<10^{-6})$ = 
 
 ## 7. Energy versus force
 
-**Not yet run.** This section is intentionally empty rather than speculative. Produce it with `make spice-b1`.
+12,000 train / 3,200 test conformers, molecule-level split, 3000 steps, shared rotation-sensitive backbone. Energies kcal/mol, forces kcal/mol/A. Forces are obtained by autograd **through** the canonicalizer.
 
+| method | E MAE | F MAE | F near $\Sigma$ | F far $\Sigma$ | E near/far | F near/far | $S_F$ p99 | nonfinite grad steps | group evals |
+|---|---|---|---|---|---|---|---|---|---|
+| raw | 20.3827 | 17.2506 | 15.4780 | 17.5486 | 0.622 | 0.882 | 0.1265 | 0 | 1 |
+| augment | 20.4849 | 17.2419 | 15.4632 | 17.5398 | 0.606 | 0.882 | 0.2766 | 0 | 1 |
+| hard-pca | 20.4525 | 17.2357 | 15.4644 | 17.5329 | 0.606 | 0.882 | 99.7173 | 0 | 1 |
+| relaxed | 20.3966 | 17.4110 | 15.5773 | 17.6937 | 0.553 | 0.880 | 4379.2227 | 0 | 1 |
+| finite=k=4 | 20.4754 | 17.2441 | 15.4698 | 17.5419 | 0.644 | 0.882 | 1.9403 | 0 | 4 |
+| boltzmann=eps=0.02 | 20.5221 | 17.2528 | 15.4843 | 17.5492 | 0.647 | 0.882 | 443.8656 | 0 | 4 |
+| boltzmann=eps=0.2 | 20.4533 | 17.2424 | 15.4713 | 17.5401 | 0.650 | 0.882 | 17.2912 | 0 | 4 |
+| invariant | 21.0942 | 17.1533 | 15.4307 | 17.4429 | 0.663 | 0.885 | 18.2073 | 0 | 1 |
+
+Methods that failed to run: `group-avg=k=8` (build failed: ValueError("invalid literal for int() with base 10: 'k'"))
+
+**Read this table with the training budget in mind.** These are small models trained briefly under a hard GPU-memory ceiling (another job held 44 of 48 GB), so the absolute MAEs are far from state of the art and should not be quoted as accuracy results. The comparison that the design supports is the *ratio* of near-$\Sigma$ to far-$\Sigma$ error within each method, and the gap between that ratio for forces and for energies.
 
 ## 8. Empirical Pareto frontier
 
@@ -154,6 +201,8 @@ This section is deliberately not empty.
 * **The textbook eigengap stratum is essentially unpopulated in Waymo vehicles** (0.0193% below 0.02). Had we conditioned only on the eigengap -- the obvious choice, and the one the synthetic experiments use -- we would have reported a null for real LiDAR data. The positive result exists only because the sign stratum was measured too.
 
 * **Relaxation did not reduce the flip rate at all**, on either channel and at either cutoff tested. The relaxed frame is continuous as a matrix while the pose it encodes still jumps; its apparent stability is an artefact of measuring the frame rather than the pose. This is a negative result for relaxation as a remedy, not evidence for it.
+
+* **Not every large observed jump is a discontinuity.** 2 of 8 tested jumps were classified as smooth under path refinement. Large frame-to-frame increments and genuine tearing are distinct, and the refinement test separates them.
 
 * **Most of SPICE's raw near-singular mass is trivial.** It is dominated by collinear molecules that sit *exactly* on the stratum with an exact $O(2)$ stabiliser. The interesting polyatomic figure is several times smaller than the unstratified number, and the unstratified number would have been misleading.
 
