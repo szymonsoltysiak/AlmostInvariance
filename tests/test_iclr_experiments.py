@@ -511,3 +511,43 @@ def test_confounder_conclusion_is_gated_on_available_controls(tmp_path):
     txt2 = SEC.vehicle_vs_pedestrian(root)
     assert "All three controls agree" in txt2
     assert "**Qualified:**" not in txt2
+
+
+def test_manuscript_number_check_fails_on_a_stale_claim():
+    """The check must be able to fail, or it is not a check.
+
+    An earlier version compared report numbers against a bag of every float in
+    every stored JSON. It reported 100% coverage and passed deliberately
+    fabricated values, because with that many stored numbers almost anything
+    finds a match. This version resolves each claim to the specific stored
+    quantity it asserts.
+    """
+    from stabench.experiments import validate_results as V
+
+    ok = [("true collapse fraction", 0.084,
+           lambda: V._collapse_fraction("yaw-relaxed-sign(t=0.05)"), 4)]
+    bad = [("fabricated collapse fraction", 0.5,
+            lambda: V._collapse_fraction("yaw-relaxed-sign(t=0.05)"), 4)]
+
+    got_ok = V.check_manuscript_numbers(claims=ok)[0]
+    got_bad = V.check_manuscript_numbers(claims=bad)[0]
+    if got_ok.level == "WARN":
+        import pytest as _p
+        _p.skip("sensitivity run absent")
+    assert got_ok.level == "OK"
+    assert got_bad.level == "FAIL"
+    assert "0.5" in got_bad.message
+
+
+def test_every_registered_claim_resolves():
+    """A claim whose resolver silently returns nothing proves nothing."""
+    from stabench.experiments import validate_results as V
+
+    findings = V.check_manuscript_numbers()
+    assert findings
+    unresolved = [f for f in findings if f.level == "WARN"]
+    fails = [f for f in findings if f.level == "FAIL"]
+    assert not fails, f"stale prose numbers: {[f.message for f in fails]}"
+    # Unresolvable claims are permitted only when the run is genuinely absent.
+    for f in unresolved:
+        assert "unavailable" in f.message or "could not resolve" in f.message

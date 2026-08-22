@@ -127,6 +127,14 @@ def main(argv=None):
     fd.add_argument("--report-dir", default="reports")
     fd.add_argument("--table-dir", default="tables")
 
+    pf = sub.add_parser("paper-figures"); _common(pf)
+    pf.add_argument("--main-dir", default="artifacts/iclr_main")
+    pf.add_argument("--appendix-dir", default="artifacts/iclr_appendix")
+
+    ftb = sub.add_parser("final-tables"); _common(ftb)
+    ftb.add_argument("--report-dir", default="reports")
+    ftb.add_argument("--table-dir", default="tables")
+
     ff = sub.add_parser("final-figures"); _common(ff)
     ff.add_argument("--main-dir", default="artifacts/iclr_main")
     ff.add_argument("--appendix-dir", default="artifacts/iclr_appendix")
@@ -361,6 +369,13 @@ def main(argv=None):
         X.final_deliverables.build(out_root=args.out_root,
                                    report_dir=args.report_dir,
                                    table_dir=args.table_dir)
+    elif args.cmd == "paper-figures":
+        X.paper_figures.build(out_root=args.out_root, main_dir=args.main_dir,
+                              appendix_dir=args.appendix_dir)
+    elif args.cmd == "final-tables":
+        X.final_tables.build(out_root=args.out_root,
+                             report_dir=args.report_dir,
+                             table_dir=args.table_dir)
     elif args.cmd == "final-figures":
         X.final_figures.build(out_root=args.out_root, main_dir=args.main_dir,
                               appendix_dir=args.appendix_dir)

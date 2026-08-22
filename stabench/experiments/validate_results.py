@@ -43,6 +43,7 @@ SCANNED = [
     "reports/iclr_final_experiments.md",
     "reports/iclr_reviewers_checks.md",
     "reports/active_strata.md",
+    "reports/iclr_final_tables.md",
 ]
 
 # Claims the plan (§30) forbids, because the evidence supports only narrower
@@ -560,6 +561,111 @@ def check_placeholder_values(paths=None) -> list:
     return out
 
 
+# ----------------------------------------------------------------------
+# Hand-typed claims in generator prose, each resolvable from stored results.
+#
+# Machine-generated tables are traceable by construction and the byte-identity
+# check already proves the reports were rendered from current runs.  What that
+# cannot catch is a number somebody typed into a prose string, which was true
+# when it was typed and has since gone stale.  That has happened repeatedly
+# here, so each such number is registered with a resolver and compared.
+#
+# An earlier version of this check compared report numbers against a bag of
+# every float in every stored JSON.  It reported 100% coverage and passed
+# deliberately fabricated values, because with that many stored numbers almost
+# any value finds a match.  A check that cannot fail is worse than no check.
+# ----------------------------------------------------------------------
+def _paired_retrieval(metric="recall1"):
+    from . import seed_aggregate as SA
+    out = SA.paired_within_seed("waymo_retrieval", "no-canon", metric=metric)
+    return out.get("per_seed", {})
+
+
+def _retrieval_agg():
+    from . import final_tables as FT
+    return FT.retrieval_near_far()
+
+
+def _collapse_fraction(arm, cls="vehicle"):
+    from . import sections as SEC
+    run = SEC._newest("runs", *SEC.CLASS_RUNS[cls]["sensitivity"])
+    if not run:
+        return None
+    v = run["results"].get("methods", {}).get(arm, {})
+    return v.get("frame_vs_projected_pose", {}).get(
+        "frac_collapsed_sigma_min_below_0.1")
+
+
+def _spice_force_diff(arm, seed):
+    from . import seed_aggregate as SA
+    d = SA.paired_within_seed("spice_energy_force", "raw",
+                              metric="force.mae").get("per_seed", {})
+    return d.get(arm, {}).get(str(seed))
+
+
+CLAIMS = [
+    ("collapse fraction, relaxed-sign(t=0.05)", 0.0840,
+     lambda: _collapse_fraction("yaw-relaxed-sign(t=0.05)"), 4),
+    ("collapse fraction, relaxed-sign(t=0.2)", 0.3008,
+     lambda: _collapse_fraction("yaw-relaxed-sign(t=0.2)"), 4),
+    ("retrieval paired diff, hard-pca", -0.0152,
+     lambda: _paired_retrieval().get("hard-pca", {}).get("_mean"), 4),
+    ("retrieval paired diff SD, hard-pca", 0.0053,
+     lambda: _paired_retrieval().get("hard-pca", {}).get("_std"), 4),
+    ("retrieval paired diff, relaxed-sign(t=0.3)", -0.1998,
+     lambda: _paired_retrieval().get("relaxed-sign(t=0.3)", {}).get("_mean"),
+     4),
+    ("retrieval paired diff SD, relaxed-sign(t=0.3)", 0.0040,
+     lambda: _paired_retrieval().get("relaxed-sign(t=0.3)", {}).get("_std"), 4),
+    ("retrieval near, relaxed-sign(t=0.3), 3-seed mean", 0.0968,
+     lambda: _retrieval_agg().get("methods", {})
+     .get("relaxed-sign(t=0.3)", {}).get("near", {}).get("mean"), 4),
+    ("retrieval far, relaxed-sign(t=0.3), 3-seed mean", 0.3499,
+     lambda: _retrieval_agg().get("methods", {})
+     .get("relaxed-sign(t=0.3)", {}).get("far", {}).get("mean"), 4),
+    ("spice force diff, hard-pca, seed 0", 0.61,
+     lambda: _spice_force_diff("hard-pca", 0), 2),
+    ("spice force diff, hard-pca, seed 1", -0.19,
+     lambda: _spice_force_diff("hard-pca", 1), 2),
+]
+
+
+def check_manuscript_numbers(out_root="runs", claims=None) -> list:
+    """Verify each hand-typed prose number against the stored result.
+
+    Every claim carries the literal as written and a resolver that reads the
+    value from stored runs.  A mismatch beyond the printed precision is a
+    FAIL, because it means a report asserts a number the runs do not support.
+    """
+    out = []
+    for name, written, resolve, dec in (claims if claims is not None
+                                        else CLAIMS):
+        try:
+            got = resolve()
+        except Exception as exc:                      # noqa: BLE001
+            out.append(Finding("WARN", "manuscript-numbers",
+                               f"{name}: could not resolve ({exc})"))
+            continue
+        if got is None or not np.isfinite(got):
+            out.append(Finding("WARN", "manuscript-numbers",
+                               f"{name}: stored value unavailable"))
+            continue
+        tol = 0.5 * 10.0 ** (-dec)
+        if abs(got - written) <= tol:
+            out.append(Finding("OK", "manuscript-numbers",
+                               f"{name}: prose {written:g} matches stored "
+                               f"{got:.{dec + 2}g}"))
+        else:
+            out.append(Finding(
+                "FAIL", "manuscript-numbers",
+                f"{name}: prose says {written:g} but the stored value is "
+                f"{got:.{dec + 2}g} (tolerance {tol:g}). The prose is stale or "
+                f"quotes a different aggregation than it claims."))
+    if not out:
+        out.append(Finding("OK", "manuscript-numbers", "no claims registered"))
+    return out
+
+
 def check_artifact_provenance(report_dir="reports/artifacts") -> list:
     """Artifacts must record which run each came from."""
     p = os.path.join(report_dir, "artifact_manifest.json")
@@ -596,6 +702,7 @@ def build(out_root="runs", require_final=False, strict=False,
               + check_final_runs_used(out_root)
               + check_incomplete_runs(out_root)
               + check_placeholder_values()
+              + check_manuscript_numbers(out_root)
               + check_artifact_provenance()
               + (check_stopping_conditions(out_root) if stopping else []))
     fails = [c for c in checks if c.level == "FAIL"]

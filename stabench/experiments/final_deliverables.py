@@ -187,6 +187,45 @@ def _seed_contrast(exp, baseline, metric, unit="", lower_better=False,
     return "\n\n" + "\n".join(body) + note
 
 
+def _two_costs(out_root):
+    """The hard-selector cost against the relaxation cost, both computed.
+
+    This paragraph previously carried hand-typed near/far figures from seed 0
+    inside a sentence about three seeds. The numbers are now resolved from the
+    multi-seed aggregation so the text cannot disagree with the table above it.
+    """
+    from . import final_tables as FT
+    from . import seed_aggregate as SA
+    try:
+        pw = SA.paired_within_seed("waymo_retrieval", "no-canon",
+                                   out_root=out_root, metric="recall1")
+        agg = FT.retrieval_near_far(out_root)
+    except Exception:                                 # noqa: BLE001
+        return ""
+    hp = pw.get("per_seed", {}).get("hard-pca", {})
+    rl = pw.get("per_seed", {}).get("relaxed-sign(t=0.3)", {})
+    nf = agg.get("methods", {}).get("relaxed-sign(t=0.3)", {})
+    if not (hp and rl and nf):
+        return ""
+    near, far = nf.get("near", {}), nf.get("far", {})
+    return (
+        "\n\nThe two costs are of different kinds, and the distinction is the "
+        "result. A hard selector carries a **small but consistent overall task "
+        f"cost** ({hp['_mean']:+.4f} ± {hp['_std']:.4f} Recall@1 over "
+        f"{hp.get('_n_seeds', 0)} seeds, the same sign on each) while remaining "
+        "useful far from the stratum. Strong relaxation carries a **large and "
+        f"localised information cost**: `relaxed-sign(t=0.3)` is "
+        f"{rl['_mean']:+.4f} ± {rl['_std']:.4f} overall -- an order of "
+        "magnitude larger, and among the most seed-stable numbers in the suite "
+        "-- and that loss is concentrated where the frame collapses, reaching "
+        f"Recall@1 {near.get('mean', float('nan')):.4f} ± "
+        f"{near.get('seed_sd', float('nan')):.4f} near the stratum against "
+        f"{far.get('mean', float('nan')):.4f} ± "
+        f"{far.get('seed_sd', float('nan')):.4f} far from it. Relaxation does "
+        "not spread a uniform penalty; it destroys the identifying information "
+        "exactly where it stops being rigid.")
+
+
 def dissociation(A3, A3p):
     """Prose for the population-mass versus localisation dissociation.
 
@@ -617,17 +656,7 @@ def final_experiments(out_root, path):
             "while all three seeds place it on the same side. Canonicalization "
             "does not raise task accuracy here -- its value is invariance, and "
             "it is paid for."
-            "\n\nThe two costs are of different kinds, and the distinction is "
-            "the result. A hard selector carries a **small but consistent "
-            "overall task cost** (-0.0152 +/- 0.0053 Recall@1, same sign on "
-            "every seed) while remaining useful far from the stratum. Strong "
-            "relaxation carries a **large and localised information cost**: "
-            "`relaxed-sign(t=0.3)` is -0.1998 +/- 0.0040 overall -- an order of "
-            "magnitude larger and among the most seed-stable numbers in the "
-            "suite -- and that loss is concentrated where the frame collapses, "
-            "reaching Recall@1 0.0852 near the stratum against 0.3300 far from "
-            "it. Relaxation does not spread a uniform penalty; it destroys the "
-            "identifying information exactly where it stops being rigid.")
+            + _two_costs(out_root))
     else:
         body = "*Not run.*"
     S.append(("6. Retrieval and information loss", body))
