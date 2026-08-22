@@ -239,3 +239,38 @@ def test_stopping_conditions_detect_a_dirty_final_run(tmp_path):
     clean = [f for f in out if "clean commit" in f.message][0]
     assert clean.level == "WARN"
     assert "waymo_population" in clean.message
+
+
+def test_dissociation_paragraph_reads_the_ordering_off_the_data():
+    """The risk-difference ordering must be derived, never assumed.
+
+    An earlier draft asserted that the risk difference reorders the classes to
+    agree with the population geometry.  It does not -- vehicles lead on both
+    the ratio and the difference -- so the sentence has to be generated from
+    the stored estimates and must flip when they do.
+    """
+    import re
+
+    from stabench.experiments import final_deliverables as FD
+
+    def arm(near, far, rr, rd):
+        return {"yaw-hard-pca": {"clustered_intervals": {"s_sign": {
+            "P(>90)|near": {"mean": near}, "P(>90)|far": {"mean": far},
+            "risk_ratio": {"estimate": rr, "ci95": [rr - 0.1, rr + 0.1]},
+            "risk_difference": {"estimate": rd, "ci95": [rd - 0.01, rd + 0.01]},
+        }}}}
+
+    veh = arm(0.43, 0.0495, 8.695, 0.381)
+
+    # As observed: the difference agrees with the ratio.
+    txt = FD.dissociation(veh, arm(0.4575, 0.193, 2.370, 0.264))
+    assert "orders the classes as the ratio does" in txt
+
+    # Hypothetical: a larger pedestrian difference must flip the wording.
+    txt2 = FD.dissociation(veh, arm(0.90, 0.193, 2.370, 0.707))
+    assert "orders the classes the other way" in txt2
+
+    # Neither version may claim the ratio understates a weaker effect.
+    for t in (txt, txt2):
+        assert "weaker effect" not in t
+        assert re.search(r"separate quantities", t)

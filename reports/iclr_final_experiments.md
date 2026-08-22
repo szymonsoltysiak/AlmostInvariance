@@ -13,7 +13,7 @@ Every final run refuses to start from a dirty working tree, so each number below
 | waymo_temporal | `waymo-temporal-vehicle-20260822-132635` | `f1aa631229` | clean | 0 | yes |
 | waymo_temporal_pedestrian | `waymo-temporal-pedestrian-20260822-132603` | `f1aa631229` | clean | 0 | yes |
 | waymo_class_comparison | `waymo-class-comparison-20260822-132122` | `a163b59700` | clean | 0 | yes |
-| waymo_retrieval | `waymo-retrieval-20260822-093331` | `70a316da97` | **DIRTY** | 0 | no |
+| waymo_retrieval | `waymo-retrieval-20260822-135500` | `a391005061` | clean | 0 | yes |
 | waymo_intervention | `waymo-intervention-20260822-092322` | `70a316da97` | **DIRTY** | 0 | no |
 | spice_population | `spice-population-20260821-225951` | `efbc35a12a` | **DIRTY** | 0 | no |
 | spice_energy_force | `spice-energy-force-20260822-014256` | `d27e4e6ce6` | **DIRTY** | 0 | no |
@@ -106,6 +106,8 @@ Crops are stored in the box-local frame, so the annotated heading is already rem
 | pedestrians | s_sign | 45.75% | 19.30% | 2.370 [2.247, 2.480] | 0.264 [0.250, 0.277] |
 | pedestrians | s_joint | 45.15% | 18.44% | 2.449 [2.320, 2.571] | 0.267 [0.253, 0.279] |
 
+**Population mass near a stratum and localisation of the pathology to it are separate quantities, and these two classes dissociate them.** Pedestrians sit nearer the sign stratum than vehicles and tear more often overall, yet their risk ratio is *smaller* (2.370 against 8.695). The near-stratum rates are in fact similar (45.75% against 43.05%); what differs is the baseline far from the stratum, 19.30% for pedestrians against 4.95% for vehicles. Pedestrian instability is thus more uniform rather than more concentrated, which is what a ratio measures. The risk difference, which does not divide by that baseline, orders the classes as the ratio does (0.264 against 0.381), so this is not an artefact of choosing a ratio. The honest reading is that populating a stratum more heavily does not imply that a canonicalizer's instability is more concentrated there, and we therefore do not treat either class's contrast as an estimate of the other's.
+
 ### Motion control
 
 When the canonical pose moves by more than 90 degrees, the median annotated heading change is 0.022 degrees, and Spearman(canonical increment, annotated heading increment) = 0.043. This is neither vehicle motion nor annotation noise.
@@ -145,6 +147,28 @@ The pattern is consistent: the raw frame is far quieter than the pose inside it,
 | group-avg=12 | 0.3669 | [0.3395, 0.3918] | 0.3481 | 0.3739 | 0.931 | 12 |
 | coord-group-avg | 0.0609 | [0.0509, 0.0712] | 0.0519 | 0.0602 | 0.862 | 1 |
 | invariant | 0.3516 | [0.3241, 0.3776] | 0.3370 | 0.3654 | 0.922 | 1 |
+
+### Near region split by channel
+
+Vehicles sit near the sign stratum far more often than the eigengap stratum, so a single near-$\Sigma$ bucket would average a populated region with a nearly empty one. Cells marked \* have fewer than 30 queries.
+
+| method | near eigengap only | near sign only | near both | far from both |
+|---|---|---|---|---|
+| no-canon | 0.7500 (n=4) \* | 0.4453 (n=265) | n/a (n=0) \* | 0.4906 (n=2870) |
+| augment | 0.5000 (n=4) \* | 0.3358 (n=265) | n/a (n=0) \* | 0.3700 (n=2870) |
+| hard-pca | 0.7500 (n=4) \* | 0.4264 (n=265) | n/a (n=0) \* | 0.4836 (n=2870) |
+| relaxed-sign(t=0.05) | 0.7500 (n=4) \* | 0.1547 (n=265) | n/a (n=0) \* | 0.4697 (n=2870) |
+| relaxed-sign(t=0.3) | 0.5000 (n=4) \* | 0.0868 (n=265) | n/a (n=0) \* | 0.3303 (n=2870) |
+| group-avg=12 | 0.5000 (n=4) \* | 0.3472 (n=265) | n/a (n=0) \* | 0.3725 (n=2870) |
+| coord-group-avg | 0.2500 (n=4) \* | 0.0528 (n=265) | n/a (n=0) \* | 0.0596 (n=2870) |
+| invariant | 0.5000 (n=4) \* | 0.3396 (n=265) | n/a (n=0) \* | 0.3645 (n=2870) |
+
+### Geometric collapse against information loss
+
+| method | R@1 when collapsed | R@1 when rigid | n collapsed | n rigid |
+|---|---|---|---|---|
+| relaxed-sign(t=0.05) | 0.1412 | 0.4477 | 340 | 3487 |
+| relaxed-sign(t=0.3) | 0.1088 | 0.4206 | 1783 | 1417 |
 
 The cost of stability here is **concentrated**, not a uniform accuracy penalty: the relaxed frames lose specifically the identifying information, specifically in the region where they collapse. Note also that the hard selector is statistically indistinguishable from no canonicalization on overall Recall@1, so canonicalization does not raise task accuracy here -- its value is invariance.
 
@@ -241,7 +265,7 @@ Retained deliberately; a suite that reports only its positives is not evidence.
 
 **Claim.** The stability a relaxation buys can cost localized information loss rather than a uniform accuracy penalty.
 
-* *Supporting run:* `waymo-retrieval-20260822-093331`
+* *Supporting run:* `waymo-retrieval-20260822-135500`
 * *Figure / table:* Waymo main figure panel D; §6 tables
 * *Statistical evidence:* Recall@1 near versus far from the active stratum, with track-clustered intervals and paired comparisons on identical queries
 * *Necessary qualification:* one retrieval task and one encoder; canonicalization does not raise accuracy here at all, so this is a statement about where the cost falls rather than about accuracy overall

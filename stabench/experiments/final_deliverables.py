@@ -96,6 +96,50 @@ def _R(out_root):
 
 
 # ==========================================================================
+def dissociation(A3, A3p):
+    """Prose for the population-mass versus localisation dissociation.
+
+    Split out of the report body so the ordering claim can be unit-tested: an
+    earlier draft asserted that the risk difference reorders the classes, and
+    it does not.  Returns "" unless both classes are present and the ratio
+    really is smaller for the class that sits nearer the stratum.
+    """
+    arms = {}
+    for tag, blob in (("vehicles", A3), ("pedestrians", A3p)):
+        b = (blob or {}).get("yaw-hard-pca", {}).get("clustered_intervals", {})
+        sg = b.get("s_sign", {})
+        rr, rd = sg.get("risk_ratio"), sg.get("risk_difference")
+        if rr and rd:
+            arms[tag] = (sg.get("P(>90)|near", {}).get("mean"),
+                         sg.get("P(>90)|far", {}).get("mean"),
+                         rr["estimate"], rd["estimate"])
+    if len(arms) != 2:
+        return ""
+    (vn, vf, vr, vd), (pn, pf, pr, pd) = arms["vehicles"], arms["pedestrians"]
+    if not (pr < vr and pf > vf):
+        return ""
+    # Whether the risk difference reorders the classes is a fact to be read
+    # off, not assumed: it need not follow the ratio.
+    same = "as the ratio does" if pd < vd else "the other way"
+    return (
+        "\n\n**Population mass near a stratum and localisation of the "
+        "pathology to it are separate quantities, and these two classes "
+        "dissociate them.** "
+        f"Pedestrians sit nearer the sign stratum than vehicles and tear more "
+        f"often overall, yet their risk ratio is *smaller* ({f(pr)} against "
+        f"{f(vr)}). The near-stratum rates are in fact similar ({pc(pn)} "
+        f"against {pc(vn)}); what differs is the baseline far from the "
+        f"stratum, {pc(pf)} for pedestrians against {pc(vf)} for vehicles. "
+        "Pedestrian instability is thus more uniform rather than more "
+        "concentrated, which is what a ratio measures. The risk difference, "
+        f"which does not divide by that baseline, orders the classes {same} "
+        f"({f(pd)} against {f(vd)}), so this is not an artefact of choosing a "
+        "ratio. The honest reading is that populating a stratum more heavily "
+        "does not imply that a canonicalizer's instability is more "
+        "concentrated there, and we therefore do not treat either class's "
+        "contrast as an estimate of the other's.")
+
+
 def final_experiments(out_root, path):
     runs, R = _R(out_root)
     A1, A1p = R.get("waymo_population"), R.get("waymo_population_pedestrian")
@@ -268,6 +312,7 @@ def final_experiments(out_root, path):
                     f"{f(rr['estimate'])} [{f(rr['ci95'][0])}, "
                     f"{f(rr['ci95'][1])}] | {f(rd['estimate'])} "
                     f"[{f(rd['ci95'][0])}, {f(rd['ci95'][1])}] |")
+    diss = dissociation(A3, A3p)
     ref_class = []
     for tag, blob in (("vehicles", A3), ("pedestrians", A3p)):
         if not blob:
@@ -285,7 +330,7 @@ def final_experiments(out_root, path):
                 "tracks"], rows) +
         "\n\n### Localisation, with clustered risk contrasts\n\n"
         + _tbl(["class", "channel", "$P(>90^\\circ)$ near", "far",
-                "risk ratio [CI]", "risk difference [CI]"], ref_rows) +
+                "risk ratio [CI]", "risk difference [CI]"], ref_rows) + diss +
         f"\n\n### Motion control\n\nWhen the canonical pose moves by more than "
         f"90 degrees, the median annotated heading change is "
         f"{f(mc.get('median_gt_delta_when_canonical_jump_gt_90'), 3)} degrees, "
