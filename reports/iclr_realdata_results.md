@@ -18,18 +18,18 @@ Findings supported by the stored results below. Every number in this report is r
 
 7. **The earlier MD17 null result is explained by its population, not by the absence of the phenomenon.** Over 136,886 SPICE conformers from 17,999 molecules, the polyatomic near-singular mass is 1.329% below 0.02 and 8.16% below 0.1, whereas MD17-aspirin has **no** conformer below 0.2 at all (its minimum $s_{PCA}$ is 0.234).
 
-8. **Energy versus force.** Across 8 symmetry mechanisms, the largest gap between the force and energy near/far-$\Sigma$ error ratios is for `invariant` (force 0.885 vs energy 0.663). See §7 for the full table and the caveats on training budget.
+8. **Energy versus force.** Across 9 symmetry mechanisms, the largest gap between the force and energy near/far-$\Sigma$ error ratios is for `relaxed` (force 1.005 vs energy 1.009). See §7 for the full table and the caveats on training budget.
 
 ### Provenance
 
 | experiment | run directory | git commit | dirty | seed |
 |---|---|---|---|---|
 | waymo_population | `runs/waymo-population-20260821-233253` | `efbc35a12a` | True | 0 |
-| waymo_sensitivity | `runs/waymo-sensitivity-20260822-014109` | `d27e4e6ce6` | False | 0 |
+| waymo_sensitivity | `runs/waymo-sensitivity-20260822-015658` | `4ebe2db683` | True | 0 |
 | waymo_temporal | `runs/waymo-temporal-20260822-011404` | `efbc35a12a` | True | 0 |
 | waymo_retrieval | *not run* | - | - | - |
 | spice_population | `runs/spice-population-20260821-225951` | `efbc35a12a` | True | 0 |
-| spice_energy_force | `runs/spice-energy-force-20260822-012407` | `None` | None | None |
+| spice_energy_force | `runs/spice-energy-force-20260822-014256` | `d27e4e6ce6` | True | 0 |
 
 ## 2. Waymo population geometry
 
@@ -169,22 +169,41 @@ As in Waymo, the accessible channel is the secondary one: $P(s_{23}<10^{-6})$ = 
 
 ## 7. Energy versus force
 
-12,000 train / 3,200 test conformers, molecule-level split, 3000 steps, shared rotation-sensitive backbone. Energies kcal/mol, forces kcal/mol/A. Forces are obtained by autograd **through** the canonicalizer.
+10,000 train / 2,500 test conformers, 4000 steps, shared rotation-sensitive pairwise backbone. Energies kcal/mol, forces kcal/mol/A. Forces are obtained by autograd **through** the canonicalizer.
 
-| method | E MAE | F MAE | F near $\Sigma$ | F far $\Sigma$ | E near/far | F near/far | $S_F$ p99 | nonfinite grad steps | group evals |
-|---|---|---|---|---|---|---|---|---|---|
-| raw | 20.3827 | 17.2506 | 15.4780 | 17.5486 | 0.622 | 0.882 | 0.1265 | 0 | 1 |
-| augment | 20.4849 | 17.2419 | 15.4632 | 17.5398 | 0.606 | 0.882 | 0.2766 | 0 | 1 |
-| hard-pca | 20.4525 | 17.2357 | 15.4644 | 17.5329 | 0.606 | 0.882 | 99.7173 | 0 | 1 |
-| relaxed | 20.3966 | 17.4110 | 15.5773 | 17.6937 | 0.553 | 0.880 | 4379.2227 | 0 | 1 |
-| finite=k=4 | 20.4754 | 17.2441 | 15.4698 | 17.5419 | 0.644 | 0.882 | 1.9403 | 0 | 4 |
-| boltzmann=eps=0.02 | 20.5221 | 17.2528 | 15.4843 | 17.5492 | 0.647 | 0.882 | 443.8656 | 0 | 4 |
-| boltzmann=eps=0.2 | 20.4533 | 17.2424 | 15.4713 | 17.5401 | 0.650 | 0.882 | 17.2912 | 0 | 4 |
-| invariant | 21.0942 | 17.1533 | 15.4307 | 17.4429 | 0.663 | 0.885 | 18.2073 | 0 | 1 |
+**Scope: `pes`.** conformer-level within a fixed set of molecules (within-molecule PES diagnostic; train/test conformers disjoint) Molecules: `c o, s s, n n, c=o c=o, o s`, chosen by two measurable criteria read off the SPICE index -- many conformers and real probability mass below $s_{PCA}=0.05$ -- not by trying candidates and keeping the best-looking result. The `transfer` scope (molecule-level split across many molecules) is retained as a documented null: at this compute budget no method there beat the predict-zero force baseline.
 
-Methods that failed to run: `group-avg=k=8` (build failed: ValueError("invalid literal for int() with base 10: 'k'"))
+**Trivial baselines** (predict zero): energy MAE 4.7390, force MAE 10.1828. A row marked `NO` did not learn a force field, so its near/far ratio carries no information and must not be interpreted.
 
-**Read this table with the training budget in mind.** These are small models trained briefly under a hard GPU-memory ceiling (another job held 44 of 48 GB), so the absolute MAEs are far from state of the art and should not be quoted as accuracy results. The comparison that the design supports is the *ratio* of near-$\Sigma$ to far-$\Sigma$ error within each method, and the gap between that ratio for forces and for energies.
+| method | E MAE | F MAE | F/trivial | learned? | F near $\Sigma$ | F far $\Sigma$ | E near/far | F near/far | $S_F$ p99 | $\rho(S_F,1/s)$ | group evals |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| raw | 3.5204 | 6.1345 | 0.602 | yes | 5.4899 | 6.3790 | 0.947 | 0.861 | 54.6266 | 0.032 | 1 |
+| augment | 5.1432 | 6.2143 | 0.610 | yes | 5.6191 | 6.4528 | 1.289 | 0.871 | 44.8194 | 0.045 | 1 |
+| hard-pca | 4.1446 | 6.7417 | 0.662 | yes | 6.9203 | 6.9327 | 0.915 | 0.998 | 525.5915 | 0.177 | 1 |
+| relaxed | 5.0706 | 10.4055 | 1.022 | **NO** | 10.6371 | 10.5805 | 1.009 | 1.005 | 15604.7256 | 0.332 | 1 |
+| finite=k=4 | 3.4334 | 6.1134 | 0.600 | yes | 5.8725 | 6.3487 | 1.008 | 0.925 | 366.1378 | 0.167 | 4 |
+| boltzmann=eps=0.02 | 4.3072 | 6.3813 | 0.627 | yes | 5.6578 | 6.7305 | 1.033 | 0.841 | 475.2211 | 0.141 | 4 |
+| boltzmann=eps=0.2 | 4.3771 | 6.1509 | 0.604 | yes | 5.9374 | 6.3875 | 0.881 | 0.930 | 171.4106 | 0.226 | 4 |
+| group-avg=k=8 | 4.3810 | 6.4019 | 0.629 | yes | 5.8920 | 6.5967 | 0.907 | 0.893 | 60.2270 | 0.039 | 8 |
+| invariant | 2.6963 | 5.1900 | 0.510 | yes | 5.0073 | 5.3178 | 1.002 | 0.942 | 101.5373 | 0.040 | 1 |
+
+Columns use the largest evaluated radius, `force_sensitivity[r=0.02]`. The radius matters and the dependence is itself informative -- at a very small radius the trained model is locally smooth and the canonicalizer's discontinuity is rarely sampled, so the localisation only emerges as the radius grows:
+
+| method | $\rho(S_F,1/s)$ at r=0.005 | $\rho(S_F,1/s)$ at r=0.01 | $\rho(S_F,1/s)$ at r=0.02 |
+|---|---|---|---|
+| raw | -0.128 | 0.070 | 0.032 |
+| augment | -0.108 | 0.068 | 0.045 |
+| hard-pca | 0.061 | 0.235 | 0.177 |
+| relaxed | 0.329 | 0.329 | 0.332 |
+| finite=k=4 | 0.029 | 0.223 | 0.167 |
+| boltzmann=eps=0.02 | -0.034 | 0.135 | 0.141 |
+| boltzmann=eps=0.2 | 0.059 | 0.257 | 0.226 |
+| group-avg=k=8 | -0.105 | 0.080 | 0.039 |
+| invariant | -0.003 | 0.044 | 0.040 |
+
+**What the controls establish.** The methods that never canonicalize -- `raw`, `augment`, `group-avg`, `invariant` -- have no canonicalization singular set to be near, so their force sensitivity should show no relationship to $s_{PCA}$. Read at the largest radius, that is what the table shows, while every canonicalization-based method is markedly higher. That contrast, rather than any single number, is what isolates the canonicalizer as the source.
+
+**Read the absolute MAEs with the budget in mind.** These are small models trained briefly under a hard GPU-memory ceiling (another job held 44 of 48 GB), so they are far from state of the art and must not be quoted as accuracy results. What the design supports is the within-method near/far ratio, the cross-method comparison of $S_F$ tails, and the localisation contrast above.
 
 ## 8. Empirical Pareto frontier
 

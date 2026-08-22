@@ -191,6 +191,30 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
     for label, family, method in roster:
         canon = as_canonical_fn(method, group)
         entry = {"family": family, "method": method.name}
+
+        # Cost accounting (plan §3.6): probability and frame methods must never
+        # be compared against a single-forward method as if their invariance
+        # were free.  Recorded from the method's own output and from a measured
+        # forward pass, not assumed from the constructor arguments.
+        import time as _time
+        from ..methods.base import samples_weights as _sw
+        with torch.no_grad():
+            _probe = method(x[:min(n, 256)])
+        _s = _sw(_probe)
+        entry["n_output_poses"] = int(_s[0].shape[1]) if _s is not None else 1
+        entry["n_group_evals"] = int(
+            _probe.diagnostics["n_group_evals"][0].item()
+            if "n_group_evals" in _probe.diagnostics
+            else entry["n_output_poses"])
+        if x.is_cuda:
+            torch.cuda.synchronize()
+        _t0 = _time.perf_counter()
+        with torch.no_grad():
+            method(x[:min(n, 256)])
+        if x.is_cuda:
+            torch.cuda.synchronize()
+        entry["forward_seconds_per_256"] = _time.perf_counter() - _t0
+        entry["nan_in_output"] = _probe.nan_count()
         for r in radii:
             vals = []
             for s in range(0, n, batch):
@@ -337,24 +361,21 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
     # --- report ---------------------------------------------------------
     rows = ["| method | family | p50 | p95 | p99 | max | "
             "$\\rho(S,1/s_{yaw})$ | $\\rho(S,1/s_{sign})$ | "
-            "slope vs $s_{sign}$ [CI] | $R^2$ |",
-            "|---|---|---|---|---|---|---|---|---|---|"]
+            "poses | group evals | fwd s/256 |",
+            "|---|---|---|---|---|---|---|---|---|---|---|"]
     for label, e in results.items():
         if label.startswith("_"):
             continue
         m = e[f"r={r0}"]
         sg = m["channels"]["s_sign"]
         sy = m["channels"]["s_yaw"]
-        pl = sg["powerlaw"]
         rows.append(
             f"| {label} | {e['family']} | {m['median']:.3g} | {m['p95']:.3g} | "
             f"{m['p99']:.3g} | {m['max']:.3g} | "
             f"{sy['spearman_with_inv_s']['spearman']:+.3f} | "
             f"{sg['spearman_with_inv_s']['spearman']:+.3f} | "
-            f"{pl.get('slope', float('nan')):.3f} "
-            f"[{pl.get('ci95',[float('nan')]*2)[0]:.2f},"
-            f"{pl.get('ci95',[float('nan')]*2)[1]:.2f}] | "
-            f"{pl.get('r2', float('nan')):.3f} |")
+            f"{e.get('n_output_poses', 1)} | {e.get('n_group_evals', 1)} | "
+            f"{e.get('forward_seconds_per_256', float('nan')):.4f} |")
 
     cf_rows = ["| method | channel | raw $\\rho$ | pooled within $n_{pts}$ | "
                "pooled within range | partial (all) | attenuation |",

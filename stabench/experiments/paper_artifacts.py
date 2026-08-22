@@ -233,8 +233,21 @@ def build(out_root="runs", report_dir="reports/artifacts", verbose=True):
             if p:
                 produced["figures"].append(os.path.basename(p))
 
-    # ---------------- Figure 6: empirical Pareto frontier ---------------
-    pts = []
+    # ---------------- Figure 6: empirical Pareto panels ------------------
+    # Axes are chosen to be ones the methods actually DIFFER on.  An earlier
+    # version plotted median sigma_min, which is 1.0 for almost every method, so
+    # the y-axis showed 1e-7 numerical noise and the methods without square
+    # frames were silently dropped.  p05 of sigma_min discriminates (0 for a
+    # collapsing frame, 1 for a rigid one), and the compute panel includes every
+    # method because group evaluations are always defined.
+    pts, flip = [], {}
+    if "waymo_temporal" in runs:
+        tres = _load(runs["waymo_temporal"]["results"])
+        for k, v in tres.items():
+            if isinstance(v, dict) and "jump_rates" in v:
+                r90 = v["jump_rates"].get(">90.0deg", {}).get("rate")
+                if r90 is not None:
+                    flip[k] = r90
     if "waymo_sensitivity" in runs:
         res = _load(runs["waymo_sensitivity"]["results"])
         for label, e in res.get("methods", {}).items():
@@ -244,20 +257,46 @@ def build(out_root="runs", report_dir="reports/artifacts", verbose=True):
             if not rkey:
                 continue
             rig = e.get("rigidity", {}).get("sigma_min", {})
-            pts.append({"family": e.get("family", "?"), "label": label,
-                        "sensitivity_p95": e[rkey]["p95"],
-                        "rigidity": rig.get("median", float("nan")),
-                        "group_evals": e.get("n_output_poses", 1)})
-    if pts:
+            # match the temporal flip rate by method-name prefix
+            fr = next((v for k, v in flip.items() if label.startswith(k[:12])),
+                      float("nan"))
+            pts.append({
+                "family": e.get("family", "?"), "label": label,
+                "sensitivity_p99": e[rkey]["p99"],
+                "sensitivity_p95": e[rkey]["p95"],
+                "rigidity_p05": rig.get("p05", float("nan")),
+                "compute": max(e.get("n_group_evals", 1),
+                               e.get("n_output_poses", 1), 1),
+                "stability": -e[rkey]["p99"],
+                "flip_rate": fr,
+            })
+    for x_key, y_key, xl, yl, fname in (
+            ("sensitivity_p99", "compute",
+             "sensitivity p99 (lower is better)",
+             "group evaluations per forward (cost)",
+             "fig6_pareto_sensitivity_vs_compute.png"),
+            ("sensitivity_p99", "rigidity_p05",
+             "sensitivity p99 (lower is better)",
+             "frame rigidity $\\sigma_{min}$ p05 (higher is better)",
+             "fig6_pareto_sensitivity_vs_rigidity.png"),
+            ("compute", "stability",
+             "group evaluations per forward (cost)",
+             "stability ($-$sensitivity p99, higher is better)",
+             "fig6_pareto_compute_vs_stability.png")):
+        sub = [q for q in pts if np.isfinite(q.get(x_key, np.nan))
+               and np.isfinite(q.get(y_key, np.nan))]
+        if not sub:
+            continue
         p = report.plot_pareto_families(
-            pts, os.path.join(fig_dir, "fig6_pareto_sensitivity_vs_rigidity.png"),
-            x_key="sensitivity_p95", y_key="rigidity",
-            x_label="sensitivity p95 (lower is better)",
-            y_label="frame rigidity $\\sigma_{min}$ (higher is better)",
+            sub, os.path.join(fig_dir, fname), x_key=x_key, y_key=y_key,
+            x_label=xl, y_label=yl,
             title="Figure 6: empirical constrained frontier over evaluated "
                   "configurations")
         if p:
             produced["figures"].append(os.path.basename(p))
+    if pts:
+        report.write_csv(pts, os.path.join(tab_dir, "pareto_points.csv"))
+        produced["csv"].append("pareto_points.csv")
 
     with open(os.path.join(report_dir, "artifact_manifest.json"), "w") as f:
         json.dump(produced, f, indent=2)
