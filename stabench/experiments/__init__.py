@@ -4,7 +4,7 @@ from . import phase3_pointclouds, phase4_pose, phase5_molecular, phase6_temporal
 from . import h5_mixture, scaling_laws, downstream, h1_envelope, frontiers
 from . import spice_population, waymo_population, waymo_sensitivity, waymo_temporal
 from . import spice_energy_force, paper_artifacts, waymo_retrieval, final_report
-from . import waymo_intervention, pcam
+from . import waymo_intervention, pcam, jetclass
 
 __all__ = [
     "phase0_audit", "phase1_synthetic", "phase2_loops",
@@ -12,5 +12,5 @@ __all__ = [
     "h5_mixture", "scaling_laws", "downstream", "h1_envelope", "frontiers",
     "spice_population", "waymo_population", "waymo_sensitivity", "waymo_temporal",
     "spice_energy_force", "paper_artifacts", "waymo_retrieval", "final_report",
-    "waymo_intervention", "pcam",
+    "waymo_intervention", "pcam", "jetclass",
 ]

@@ -288,3 +288,78 @@ class C4InvariantCNN(nn.Module):
         outs = torch.stack([self.backbone.embed(torch.rot90(x, q, dims=(-2, -1)))
                             for q in range(4)], dim=0)
         return outs.mean(dim=0)
+
+
+class SetOrderSensitiveMLP(nn.Module):
+    """Permutation-**SENSITIVE** set encoder (plan §19).
+
+    Flattens the ``(n, d)`` set into one vector and applies an MLP, so the answer
+    depends on the ordering of the rows.  That is the point: sorting
+    canonicalization is what must supply permutation invariance, and a
+    permutation-invariant backbone would make every ordering method score
+    identically -- the same failure mode that made the first molecular backbone
+    and the globally-pooled CNN useless.
+    """
+
+    def __init__(self, n_items: int, d_in: int = 4, hidden: int = 128,
+                 n_classes: int = 2, depth: int = 3):
+        super().__init__()
+        layers, d = [], n_items * d_in
+        for _ in range(depth):
+            layers += [nn.Linear(d, hidden), nn.SiLU()]
+            d = hidden
+        self.body = nn.Sequential(*layers)
+        self.head = nn.Linear(hidden, n_classes)
+
+    def forward(self, x):
+        return self.head(self.body(x.flatten(1)))
+
+
+class DeepSets(nn.Module):
+    """Exactly permutation-invariant set encoder (plan §19, §2H).
+
+    ``rho(sum_i phi(x_i))``.  Sum pooling makes the invariance exact, so there is
+    no ordering decision anywhere and nothing that can tear.  The cost is that
+    any genuinely order-dependent structure is unavailable.
+    """
+
+    def __init__(self, d_in: int = 4, hidden: int = 128, n_classes: int = 2,
+                 depth: int = 3):
+        super().__init__()
+        layers, d = [], d_in
+        for _ in range(depth):
+            layers += [nn.Linear(d, hidden), nn.SiLU()]
+            d = hidden
+        self.phi = nn.Sequential(*layers)
+        self.rho = nn.Sequential(nn.Linear(hidden, hidden), nn.SiLU(),
+                                 nn.Linear(hidden, n_classes))
+        self.n_group_evals = 1
+
+    def forward(self, x):
+        return self.rho(self.phi(x).sum(dim=1))
+
+
+class SetTransformer(nn.Module):
+    """Permutation-invariant transformer over set elements (plan §19, §2H).
+
+    Self-attention with **no positional encoding** followed by mean pooling, so
+    permutation invariance is exact.  Included because §19 asks for a
+    permutation-invariant transformer alongside DeepSets; deliberately small and
+    not tuned beyond a credible comparison (§2H).
+    """
+
+    def __init__(self, d_in: int = 4, d_model: int = 64, n_heads: int = 4,
+                 n_layers: int = 2, n_classes: int = 2):
+        super().__init__()
+        self.embed = nn.Linear(d_in, d_model)
+        layer = nn.TransformerEncoderLayer(
+            d_model=d_model, nhead=n_heads, dim_feedforward=2 * d_model,
+            batch_first=True, dropout=0.0, activation="gelu")
+        self.enc = nn.TransformerEncoder(layer, num_layers=n_layers)
+        self.head = nn.Sequential(nn.Linear(d_model, d_model), nn.SiLU(),
+                                  nn.Linear(d_model, n_classes))
+        self.n_group_evals = 1
+
+    def forward(self, x):
+        h = self.enc(self.embed(x))
+        return self.head(h.mean(dim=1))

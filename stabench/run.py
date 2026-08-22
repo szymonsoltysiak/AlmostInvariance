@@ -15,6 +15,7 @@ ICLR real-data experiments (docs/iclr_experiment_plan.md)
   spice-population                B4: SPICE near-singular mass vs MD17 (§17)
   spice-energy-force              B1-B3: energy vs force near Sigma (§14-16)
   pcam                            C: PatchCamelyon orientation canon. (§18)
+  jetclass                        D: JetClass permutation canon. (§19)
   artifacts                       regenerate every paper figure/table from
                                   stored results (no model re-runs)
   final-report                    write reports/iclr_realdata_results.md
@@ -98,6 +99,12 @@ def main(argv=None):
     pc.add_argument("--n-test", type=int, default=12000)
     pc.add_argument("--steps", type=int, default=2000)
     pc.add_argument("--methods", default=None)
+
+    jc = sub.add_parser("jetclass"); _common(jc)
+    jc.add_argument("--n-jets", type=int, default=40000)
+    jc.add_argument("--n-particles", type=int, default=32)
+    jc.add_argument("--steps", type=int, default=1500)
+    jc.add_argument("--methods", default=None)
 
     ar = sub.add_parser("artifacts"); _common(ar)
     ar.add_argument("--report-dir", default="reports/artifacts")
@@ -284,6 +291,11 @@ def main(argv=None):
         X.pcam.run(n_train=args.n_train, n_test=args.n_test, steps=args.steps,
                    methods=(args.methods.split(",") if args.methods else None),
                    **kw)
+    elif args.cmd == "jetclass":
+        X.jetclass.run(n_jets=args.n_jets, n_particles=args.n_particles,
+                       steps=args.steps,
+                       methods=(args.methods.split(",") if args.methods else None),
+                       **kw)
     elif args.cmd == "artifacts":
         X.paper_artifacts.build(out_root=args.out_root, report_dir=args.report_dir)
     elif args.cmd == "spice-population":
