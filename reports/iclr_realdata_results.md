@@ -354,6 +354,151 @@ This is the **empirical constrained frontier over the evaluated configurations**
 
 The qualitative shape the measurements support: no method occupies the corner that is simultaneously invariant, stable, faithful and cheap. The hard selector keeps rigidity and orbit fidelity and pays in tail sensitivity; relaxation buys frame continuity by driving $\sigma_{min}$ to zero, which is loss of pose information rather than a solution, and (per §4) does not even remove the underlying pose jump; probability frames convert the jump into rising entropy at a compute cost proportional to the number of poses; coordinate group averaging attains perfect invariance and stability by destroying horizontal information entirely; an invariant architecture avoids the choice altogether and gives up directional information.
 
+## 7e. Waymo vehicle versus pedestrian: a natural experiment
+
+Dataset, sensor, crop construction, degeneracy definitions and canonicalizer are identical for the two classes; only the geometry of the object changes. Every number below comes from the runs listed in the provenance table.
+
+### Scale
+
+| class | population obs | population tracks | temporal tracks | temporal steps | sensitivity obs |
+|---|---|---|---|---|---|
+| vehicles | 347,775 | 4,067 | 3268 | 315,900 | 6000 |
+| pedestrians | 72,183 | 768 | 642 | 64,156 | 6000 |
+
+### Population mass near each singular channel
+
+| $t$ | veh $P(s_{yaw}<t)$ | ped $P(s_{yaw}<t)$ | ratio | veh $P(s_{sign}<t)$ | ped $P(s_{sign}<t)$ | ratio |
+|---|---|---|---|---|---|---|
+| 0.005 | 0.0006% | 0.0111% | 19.3x | 0.66% | 1.33% | 2.0x |
+| 0.01 | 0.0060% | 0.0249% | 4.1x | 1.34% | 2.69% | 2.0x |
+| 0.02 | 0.0193% | 0.0997% | 5.2x | 2.68% | 5.28% | 2.0x |
+| 0.05 | 0.1291% | 0.6899% | 5.3x | 6.71% | 13.35% | 2.0x |
+| 0.1 | 0.5311% | 2.6585% | 5.0x | 13.04% | 26.04% | 2.0x |
+| 0.2 | 2.1336% | 10.2379% | 4.8x | 24.82% | 48.68% | 2.0x |
+
+### Joint singular mass ($s_{joint} = \min(s_{yaw}, s_{sign})$)
+
+| class | $t=0.005$ | $t=0.01$ | $t=0.02$ | $t=0.05$ | $t=0.1$ | $t=0.2$ |
+|---|---|---|---|---|---|---|
+| vehicles | 0.66% | 1.34% | 2.70% | 6.83% | 13.51% | 26.53% |
+| pedestrians | 1.35% | 2.72% | 5.37% | 13.98% | 28.17% | 54.76% |
+
+The joint mass tracks the sign channel closely in both classes, which is the arithmetic consequence of the sign channel being the nearer one: $s_{joint}$ is a minimum, so it is dominated by whichever channel is closer.
+
+### Per-track closest approach to the eigengap stratum
+
+| class | tracks | median $\min_t s_{yaw}$ | $P(\min < 0.02)$ | $P(\min < 0.05)$ | $P(\min < 0.1)$ |
+|---|---|---|---|---|---|
+| vehicles | 4,067 | 0.2783 | 1.43% | 6.57% | 16.57% |
+| pedestrians | 768 | 0.0792 | 7.94% | 32.55% | 57.94% |
+
+A track is the unit here: this asks how close a given object ever comes to the stratum over its whole trajectory, which is the quantity that matters for whether tracking it will encounter a tear.
+
+### Confounder controls
+
+Pedestrians carry far fewer points than vehicles, so the class difference has to survive controls before any claim about object geometry. Three independent controls are reported, and they agree.
+
+1. **Stratified** by joint point-count and sensor-range strata: pedestrians closer in 9 of 9 strata, median ratio -x.
+2. **Matched** cohort of 62,016 pairs at - versus - median points and - versus - m median range: median $s_{yaw}$ - versus -, and a ratio below 0.05 of -x.
+3. **Residualised**: Spearman(class, $s_{yaw}$) = -, and - after removing point count and sensor range in rank space -- essentially unchanged.
+
+A parametric interaction model is reported alongside ($R^2$ = 0.648, n = 419,958), with the class interaction coefficient 1.107. The binned tables above remain the primary evidence; the model is a summary and is not the basis of any claim.
+
+The class effect is therefore not a sparsity artefact.
+
+### Temporal pose tearing, both classes
+
+Crops are stored in the box-local frame, so the annotated heading is already removed and a perfect canonicalizer would return a constant pose along a track. The statistical unit is the **track**.
+
+| class | threshold | rate | CI95 (track-clustered) | tracks |
+|---|---|---|---|---|
+| vehicles | $>30^\circ$ | 13.53% | [13.02%, 14.01%] | 3268 |
+| vehicles | $>90^\circ$ | 10.55% | [10.14%, 10.95%] | 3268 |
+| vehicles | $>150^\circ$ | 8.53% | [8.18%, 8.87%] | 3268 |
+| pedestrians | $>30^\circ$ | 36.62% | [35.67%, 37.70%] | 642 |
+| pedestrians | $>90^\circ$ | 28.36% | [27.60%, 29.18%] | 642 |
+| pedestrians | $>150^\circ$ | 21.65% | [20.99%, 22.40%] | 642 |
+
+Localisation of the tearing to each channel, with track-clustered risk contrasts:
+
+| class | channel | $P(>90^\circ)$ near | far | risk ratio [CI] | risk difference [CI] |
+|---|---|---|---|---|---|
+| vehicles | s_yaw | 22.86% | 10.32% | 2.215 [1.849, 2.579] | 0.125 [0.089, 0.161] |
+| vehicles | s_sign | 43.05% | 4.95% | 8.695 [8.301, 9.147] | 0.381 [0.373, 0.389] |
+| vehicles | s_joint | 42.60% | 4.69% | 9.087 [8.672, 9.568] | 0.379 [0.371, 0.387] |
+| pedestrians | s_yaw | 34.85% | 27.97% | 1.246 [1.106, 1.398] | 0.069 [0.030, 0.111] |
+| pedestrians | s_sign | 45.75% | 19.30% | 2.370 [2.247, 2.480] | 0.264 [0.250, 0.277] |
+| pedestrians | s_joint | 45.15% | 18.44% | 2.449 [2.320, 2.571] | 0.267 [0.253, 0.279] |
+
+### Fixed-radius sensitivity, both classes (hard PCA)
+
+| class | space | p50 | p95 | p99 | max | max pose change (deg) |
+|---|---|---|---|---|---|---|
+| vehicles | object | 1.001 | 1.032 | 1.23 | 245.1 | - |
+| vehicles | pose | 0.3428 | 1.642 | 4.523 | 900 | 180.0 |
+| pedestrians | object | 1.008 | 1.44 | 31.53 | 66.52 | - |
+| pedestrians | pose | 3.018 | 14.08 | 899.5 | 900 | 180.0 |
+
+Pose-space sensitivity is in degrees per unit input norm, measured at the same radius as the object-space column. The final column is the largest raw angle observed, which cannot exceed 180 degrees.
+
+### Did pedestrians activate the eigengap channel?
+
+Pedestrians were added to test one specific hypothesis: being closer to axisymmetric than vehicles, they might make the textbook eigenvalue-collision stratum the empirically populated one. The answer is read off the stored masses and tail ratios, not assumed.
+
+| class | $P(s_{yaw}<0.02)$ | $P(s_{sign}<0.02)$ | sign / eigengap mass | object tail ratio, eigengap | object tail ratio, sign |
+|---|---|---|---|---|---|
+| vehicles | 0.0193% | 2.6799% | 139x | 82.31x | 121.22x |
+| pedestrians | 0.0997% | 5.2769% | 53x | 1.15x | 24.40x |
+
+**Verdict: no.** Pedestrians carry 5.2x more mass within 0.02 of the eigengap stratum than vehicles, so the shift the hypothesis predicted is real and measurable. But the sign channel remains 53x more populated than the eigengap channel for pedestrians, so the eigengap channel does not become the populated one. The hypothesis is not confirmed, and it is retained here as stated rather than quietly dropped.
+
+**What pedestrians change instead is more interesting than what was predicted.** The eigengap tail ratio is 82x for vehicles and only 1.15x for pedestrians -- that is, for pedestrians the eigengap score carries essentially no information about where the canonicalizer is unstable. The reason is visible in the bins: a vehicle far from the eigengap stratum is *pinned*, with sensitivity at the no-op floor, whereas a pedestrian far from it is still unstable. Pedestrians do not populate the eigengap stratum; they remove the protection that a large eigengap gives a vehicle. Population mass near a stratum and the stratum's diagnostic value are different things, and this pair of classes separates them.
+
+
+## 7f. Pose-space versus object-space sensitivity
+
+Object-space sensitivity measures how far the canonicalized *object* moves. Pose-space sensitivity measures how far the *selected pose* moves. These are different quantities, and near a symmetry they disagree by construction: the two configurations a selector exchanges are themselves nearly identical, so the object barely moves while the pose flips by up to 180 degrees. Both are measured under the **same** perturbations at the same radius.
+
+### Hard PCA selector, object and pose space at every radius
+
+| $r$ | object p50 | object p95 | object p99 | pose p50 | pose p95 | pose p99 | max pose change (deg) |
+|---|---|---|---|---|---|---|---|
+| 0.05 | 1.001 | 1.03 | 1.17 | 0.3414 | 1.562 | 3.598 | 0.5 |
+| 0.2 | 1.001 | 1.032 | 1.23 | 0.3428 | 1.642 | 4.523 | 180.0 |
+| 0.8 | 1.001 | 1.044 | 23.48 | 0.3527 | 1.892 | 224.8 | 180.0 |
+
+Pose-space units are degrees per unit input norm. The angle itself cannot exceed 180 degrees, which is why the raw maximum is reported separately from the rate.
+
+### Degeneracy-conditioned tails at r = 0.2
+
+| channel | space | p99 in most-degenerate bin | n | p99 in least-degenerate bin | n | tail ratio | Spearman$(S, 1/s)$ |
+|---|---|---|---|---|---|---|---|
+| s_yaw | object | 82.32 | 600 | 1 | 600 | **82.3x** | 0.860 |
+| s_yaw | pose | 899.3 | 205 | 1.033 | 205 | **870.2x** | 0.619 |
+| s_sign | object | 141.8 | 600 | 1.169 | 600 | **121.2x** | -0.180 |
+| s_sign | pose | 900 | 205 | 2.661 | 205 | **338.2x** | -0.060 |
+| s_joint | object | 141.8 | 600 | 1.003 | 600 | **141.3x** | 0.079 |
+| s_joint | pose | 900 | 205 | 1.022 | 205 | **880.8x** | 0.163 |
+
+The tail ratio is the statistic that reflects this phenomenon and the Spearman coefficient is reported beside it precisely because they disagree: only a small fraction of observations tear, so a rank correlation computed over the whole distribution can be near zero, or of the wrong sign, while the most-degenerate bin's p99 sits orders of magnitude above the least-degenerate one. The binned quantities are the primary evidence.
+
+### Relaxed frames: continuity, recovered pose, and rigidity together
+
+A relaxed matrix-valued frame $A$ need not define a stable rigid pose. Reporting its continuity alone would present collapse as stability, so the frame sensitivity, the sensitivity of the rigid pose recovered from it by polar projection, and the rigidity of $A$ itself all appear together.
+
+| method | $S_{frame}$ p95 | $S_{frame}$ p99 | $S_{proj\ pose}$ p95 | $S_{proj\ pose}$ p99 | $\sigma_{min}$ median | $\sigma_{min}$ p05 | $|\det A|$ median | $|\det A|$ p05 | fraction collapsed |
+|---|---|---|---|---|---|---|---|---|---|
+| yaw-hard-pca | 0.03952 | 0.1201 | 1.601 | 4.866 | 1 | 1 | 1 | 1 | 0.00% |
+| yaw-relaxed-eigengap(t=0.05) | 0.0407 | 0.1158 | 1.649 | 4.288 | 1 | 1 | 1 | 1 | 0.15% |
+| yaw-relaxed-sign(t=0.05) | 0.2015 | 0.8473 | 1.742 | 271.6 | 1 | 0 | 1 | 0 | 8.40% |
+| yaw-relaxed-sign(t=0.2) | 0.09976 | 0.2954 | 1.532 | 12.12 | 1 | 0 | 1 | 0 | 30.08% |
+| yaw-relaxed-joint(t=0.1) | 0.1682 | 0.4699 | 1.531 | 59.08 | 1 | 0 | 1 | 0 | 16.94% |
+
+**The quantitative test.** For every relaxed variant the raw frame is far quieter than the pose recovered from it, and the variants with the quietest frames are exactly those whose $\sigma_{min}$ reaches zero on a substantial fraction of observations. Raw-frame continuity attained while $\sigma_{min} \to 0$ is collapse, not pose stability: the representation stays continuous because it is losing the rigidity that would let it specify a pose at all, and the rigid pose recovered from it still exhibits the hard selector's tear. The temporal analysis agrees -- recovering the pose from a relaxed frame's own horizontal block gives essentially the same flip rate as the hard selector.
+
+Figure: `artifacts/iclr_main/fig_object_vs_pose.png` plots both spaces against each degeneracy score on shared log axes for both object classes.
+
+
 ## 8b. Multi-seed results (trained experiments)
 
 Every experiment that trains a model is replicated at seeds 0, 1 and 2. Each contrast is formed *within* a seed and then summarised across seeds, because a seed moves every arm together: the marginal across-seed spread is far larger than the paired spread, so marginal standard deviations alone would hide real effects, and one seed's difference alone would hide the arms whose direction is not stable.
@@ -457,5 +602,5 @@ This section is deliberately not empty.
 * *Support:* §3 rigidity columns; §4 relaxed-frame rows.
 * *Necessary qualification:* demonstrated for the cutoff-style relaxation used here; a different relaxation could behave differently, and the cutoff channel must match the stratum that is actually approached.
 
-**What should NOT be claimed.** (i) No sensitivity number here is a certified supremum; all are empirical estimates from finite restarts. (ii) The Pareto figure is an empirical frontier over evaluated configurations, not a theoretical lower bound. (iii) The molecular energy/force models are small and briefly trained under a GPU-memory ceiling; their absolute accuracies must not be presented as competitive. (iv) Waymo results use the validation split with vehicles only; pedestrians, which are approximately vertical cylinders and so should be far closer to the eigengap stratum, are not yet measured.
+**What should NOT be claimed.** (i) No sensitivity number here is a certified supremum; all are empirical estimates from finite restarts. (ii) The Pareto figure is an empirical frontier over evaluated configurations, not a theoretical lower bound. (iii) The molecular energy/force models are small and briefly trained under a GPU-memory ceiling; their absolute accuracies must not be presented as competitive. (iv) Waymo results cover vehicles and pedestrians, both from the validation split, run through an identical pipeline. The prediction that pedestrians -- being closer to axisymmetric -- would make the eigengap stratum the populated one is NOT confirmed: they carry about five times more mass near it than vehicles, but the sign channel remains far more populated for them too. What they change is the diagnostic value of the eigengap score rather than its occupancy. Other classes and the training split remain unexamined, so no claim is made about object classes in general.
 

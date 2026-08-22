@@ -334,6 +334,116 @@ def _pose_vs_object_panel(pts, out_path):
     return out_path
 
 
+def object_vs_pose(runs, out_path, out_root="runs"):
+    """The side-by-side figure: object-space and pose-space against degeneracy.
+
+    Both curves are drawn on the SAME axes for each channel, which is the whole
+    point: object-space sensitivity can sit near its no-op floor while the
+    selected pose swings by up to 180 degrees, because the two configurations a
+    selector exchanges near a symmetry are themselves nearly identical. A
+    per-panel private y-scale would hide exactly the discrepancy the figure
+    exists to show, so one shared log scale is used throughout.
+    """
+    from . import sections as SEC
+
+    classes, data = [], {}
+    for cls in ("vehicle", "pedestrian"):
+        run = SEC._newest(out_root, *SEC.CLASS_RUNS[cls]["sensitivity"])
+        if not run:
+            continue
+        h = run["results"].get("methods", {}).get("yaw-hard-pca", {})
+        rk = SEC._radius_key(h)
+        if not rk:
+            continue
+        classes.append(cls)
+        data[cls] = (h, rk)
+    if not classes:
+        return None
+
+    chans = ("s_yaw", "s_sign", "s_joint")
+    labels = {"s_yaw": "eigengap  $s_{yaw}$",
+              "s_sign": "orientation/sign  $s_{sign}$",
+              "s_joint": "joint  $s_{joint}$"}
+
+    def curve(node, ch):
+        b = (node or {}).get("channels", {}).get(ch, {}).get("bins_log", {})
+        pts = [(e["center"], e.get("q0.99")) for e in b.get("bins", [])
+               if e.get("n", 0) > 0 and e.get("q0.99") is not None]
+        pts.sort()
+        return ([p[0] for p in pts], [p[1] for p in pts])
+
+    # One shared y range so the two spaces are visually comparable.
+    allv = []
+    for cls in classes:
+        h, rk = data[cls]
+        for ch in chans:
+            for node in (h.get(rk), h.get(f"pose_sensitivity[{rk}]")):
+                allv += [v for v in curve(node, ch)[1] if v and v > 0]
+    if not allv:
+        return None
+    ylo, yhi = min(allv) * 0.6, max(allv) * 2.5
+
+    fig, axes = plt.subplots(len(classes), len(chans),
+                             figsize=(4.1 * len(chans), 3.5 * len(classes)),
+                             squeeze=False)
+    for i, cls in enumerate(classes):
+        h, rk = data[cls]
+        for j, ch in enumerate(chans):
+            ax = axes[i][j]
+            ox, oy = curve(h.get(rk), ch)
+            px, py = curve(h.get(f"pose_sensitivity[{rk}]"), ch)
+            if ox:
+                ax.plot(ox, oy, "o-", color="tab:blue", ms=4, lw=1.6,
+                        label="object space")
+            if px:
+                ax.plot(px, py, "s--", color="tab:red", ms=4, lw=1.6,
+                        label="pose space")
+            # Pose sensitivity is an angle divided by a radius, so it cannot
+            # exceed 180/r.  Several curves sit exactly on that ceiling,
+            # meaning the pose has flipped as far as it can and differences
+            # up there are censored rather than genuinely small.  Draw it.
+            ceil = 180.0 / float(rk[2:])
+            ax.axhline(ceil, color="0.25", ls=(0, (4, 2)), lw=1.1, zorder=6)
+            ax.text(0.02, ceil * 1.12, f"$180^\\circ/r$ = {ceil:.0f}",
+                    transform=ax.get_yaxis_transform(), ha="left",
+                    va="bottom", fontsize=6, color="0.25", zorder=7)
+            ax.set_xscale("log")
+            ax.set_yscale("log")
+            ax.set_ylim(ylo, yhi)
+            ax.grid(alpha=0.3, which="both")
+            # tail ratios, so the eye and the number agree
+            def _tr(node):
+                return (node or {}).get("channels", {}).get(ch, {}).get(
+                    "tail_ratio_p99", {}).get("ratio")
+            to, tp = _tr(h.get(rk)), _tr(h.get(f"pose_sensitivity[{rk}]"))
+            bits = []
+            if to is not None:
+                bits.append(f"object {to:.1f}x")
+            if tp is not None:
+                bits.append(f"pose {tp:.1f}x")
+            if bits:
+                ax.set_title(f"{cls}s -- {labels[ch]}\ntail ratio: "
+                             + ", ".join(bits), fontsize=8)
+            else:
+                ax.set_title(f"{cls}s -- {labels[ch]}", fontsize=8)
+            if j == 0:
+                ax.set_ylabel("sensitivity p99 in bin")
+            if i == len(classes) - 1:
+                ax.set_xlabel("degeneracy score $s$ (bin centre)")
+            if i == 0 and j == 0:
+                ax.legend(fontsize=7, loc="lower left")
+    fig.suptitle("Object- and pose-space sensitivity disagree: the selected "
+                 "pose swings further, and localises differently\n"
+                 f"hard PCA, same perturbations, "
+                 f"{data[classes[0]][1].replace('r=', 'r = ')}, shared log "
+                 "scale; dotted line is the $180^\\circ/r$ ceiling on pose "
+                 "sensitivity", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return out_path
+
+
 def pareto(runs, out_dir):
     """§23: Pareto panels, object- and pose-space stability kept distinct."""
     made = []
@@ -444,6 +554,10 @@ def build(out_root="runs", main_dir="artifacts/iclr_main",
     made["main"].append(os.path.basename(p))
     p = molecular_main(runs, os.path.join(main_dir, "fig_molecular_main.png"))
     made["main"].append(os.path.basename(p))
+    p = object_vs_pose(runs, os.path.join(main_dir, "fig_object_vs_pose.png"),
+                       out_root=out_root)
+    if p:
+        made["main"].append(os.path.basename(p))
     made["appendix"] += pareto(runs, appendix_dir)
     with open(os.path.join(main_dir, "figure_manifest.json"), "w") as f:
         json.dump({"figures": made,

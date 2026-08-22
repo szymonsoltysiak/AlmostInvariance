@@ -81,6 +81,45 @@ Both spaces measured under the **same** perturbations.
 | group-average(K=36) | s_sign | object | 0.6436 | 0.6401 | **1.0x** | 0.023 |
 
 At a single common radius (r = 0.2, the radius at which the projected pose is measured) pose-space sensitivity exceeds object-space sensitivity for **every** method that defines a single rigid pose, by 3.6x to 47.3x (largest: `yaw-relaxed-sign(t=0.05)`). Methods that return a set or a distribution have no single pose to perturb and are therefore absent from this comparison rather than scoring well in it.
+Object-space sensitivity measures how far the canonicalized *object* moves. Pose-space sensitivity measures how far the *selected pose* moves. These are different quantities, and near a symmetry they disagree by construction: the two configurations a selector exchanges are themselves nearly identical, so the object barely moves while the pose flips by up to 180 degrees. Both are measured under the **same** perturbations at the same radius.
+
+### Hard PCA selector, object and pose space at every radius
+
+| $r$ | object p50 | object p95 | object p99 | pose p50 | pose p95 | pose p99 | max pose change (deg) |
+|---|---|---|---|---|---|---|---|
+| 0.05 | 1.001 | 1.03 | 1.17 | 0.3414 | 1.562 | 3.598 | 0.5 |
+| 0.2 | 1.001 | 1.032 | 1.23 | 0.3428 | 1.642 | 4.523 | 180.0 |
+| 0.8 | 1.001 | 1.044 | 23.48 | 0.3527 | 1.892 | 224.8 | 180.0 |
+
+Pose-space units are degrees per unit input norm. The angle itself cannot exceed 180 degrees, which is why the raw maximum is reported separately from the rate.
+
+### Degeneracy-conditioned tails at r = 0.2
+
+| channel | space | p99 in most-degenerate bin | n | p99 in least-degenerate bin | n | tail ratio | Spearman$(S, 1/s)$ |
+|---|---|---|---|---|---|---|---|
+| s_yaw | object | 82.32 | 600 | 1 | 600 | **82.3x** | 0.860 |
+| s_yaw | pose | 899.3 | 205 | 1.033 | 205 | **870.2x** | 0.619 |
+| s_sign | object | 141.8 | 600 | 1.169 | 600 | **121.2x** | -0.180 |
+| s_sign | pose | 900 | 205 | 2.661 | 205 | **338.2x** | -0.060 |
+| s_joint | object | 141.8 | 600 | 1.003 | 600 | **141.3x** | 0.079 |
+| s_joint | pose | 900 | 205 | 1.022 | 205 | **880.8x** | 0.163 |
+
+The tail ratio is the statistic that reflects this phenomenon and the Spearman coefficient is reported beside it precisely because they disagree: only a small fraction of observations tear, so a rank correlation computed over the whole distribution can be near zero, or of the wrong sign, while the most-degenerate bin's p99 sits orders of magnitude above the least-degenerate one. The binned quantities are the primary evidence.
+
+### Relaxed frames: continuity, recovered pose, and rigidity together
+
+A relaxed matrix-valued frame $A$ need not define a stable rigid pose. Reporting its continuity alone would present collapse as stability, so the frame sensitivity, the sensitivity of the rigid pose recovered from it by polar projection, and the rigidity of $A$ itself all appear together.
+
+| method | $S_{frame}$ p95 | $S_{frame}$ p99 | $S_{proj\ pose}$ p95 | $S_{proj\ pose}$ p99 | $\sigma_{min}$ median | $\sigma_{min}$ p05 | $|\det A|$ median | $|\det A|$ p05 | fraction collapsed |
+|---|---|---|---|---|---|---|---|---|---|
+| yaw-hard-pca | 0.03952 | 0.1201 | 1.601 | 4.866 | 1 | 1 | 1 | 1 | 0.00% |
+| yaw-relaxed-eigengap(t=0.05) | 0.0407 | 0.1158 | 1.649 | 4.288 | 1 | 1 | 1 | 1 | 0.15% |
+| yaw-relaxed-sign(t=0.05) | 0.2015 | 0.8473 | 1.742 | 271.6 | 1 | 0 | 1 | 0 | 8.40% |
+| yaw-relaxed-sign(t=0.2) | 0.09976 | 0.2954 | 1.532 | 12.12 | 1 | 0 | 1 | 0 | 30.08% |
+| yaw-relaxed-joint(t=0.1) | 0.1682 | 0.4699 | 1.531 | 59.08 | 1 | 0 | 1 | 0 | 16.94% |
+
+**The quantitative test.** For every relaxed variant the raw frame is far quieter than the pose recovered from it, and the variants with the quietest frames are exactly those whose $\sigma_{min}$ reaches zero on a substantial fraction of observations. Raw-frame continuity attained while $\sigma_{min} \to 0$ is collapse, not pose stability: the representation stays continuous because it is losing the rigidity that would let it specify a pose at all, and the rigid pose recovered from it still exhibits the hard selector's tear. The temporal analysis agrees -- recovering the pose from a relaxed frame's own horizontal block gives essentially the same flip rate as the hard selector.
+
 
 **What this supports.** Pose-space sensitivity is larger and localises more sharply than object-space sensitivity, so object-space alone understates selector instability. What it does **not** support is that object space misses the effect entirely: at a large enough radius object space shows it too, and at the smallest radius tested neither space detects it, because a small perturbation cannot flip a finite-sample third moment.
 
@@ -123,17 +162,11 @@ Events are classified three ways -- jump, smooth, or numerically unresolved -- a
 
 ## 5. Relaxation mechanism
 
-A relaxed matrix-valued frame need not define a stable rigid pose. The raw frame's continuity and the stability of the pose recovered from it by polar projection are therefore reported separately, with the rigidity of that frame alongside.
+A relaxed matrix-valued frame need not define a stable rigid pose. The full table -- frame sensitivity, the sensitivity of the rigid pose recovered by polar projection, $\sigma_{min}$ and $|\det A|$ -- is in section 3; this section states the mechanism those numbers support.
 
-| method | raw frame $S$ p99 | projected pose $S$ p99 | $\sigma_{min}$ median | $\sigma_{min}$ p05 | fraction collapsed |
-|---|---|---|---|---|---|
-| yaw-hard-pca | 0.1201 | 4.866 | 1 | 1 | 0.00% |
-| yaw-relaxed-eigengap(t=0.05) | 0.1158 | 4.288 | 1 | 1 | 0.15% |
-| yaw-relaxed-sign(t=0.05) | 0.8473 | 271.6 | 1 | 0 | 8.40% |
-| yaw-relaxed-sign(t=0.2) | 0.2954 | 12.12 | 1 | 0 | 30.08% |
-| yaw-relaxed-joint(t=0.1) | 0.4699 | 59.08 | 1 | 0 | 16.94% |
+**The mechanism.** For every relaxed variant the raw frame is far quieter than the pose recovered from it, and the variants with the quietest frames are exactly those whose $\sigma_{min}$ reaches zero most often. Raw-frame continuity attained while $\sigma_{min} \to 0$ is collapse, not pose stability: the representation stays continuous because it is giving up the rigidity that would let it specify a pose at all. The temporal analysis agrees -- recovering the pose from a relaxed frame's own horizontal block gives essentially the same flip rate as the hard selector, so relaxation did not remove the tear, it hid it inside a matrix that no longer describes a rotation.
 
-The pattern is consistent: the raw frame is far quieter than the pose inside it, and the methods with the quietest frames are exactly those that collapse on a substantial fraction of observations. Raw-frame continuity attained while $\sigma_{min} \to 0$ is collapse, not pose stability. The temporal analysis agrees: recovering the pose from a relaxed frame's own horizontal block gives essentially the same flip rate as the hard selector.
+**Collapse ordering** (fraction with $\sigma_{min} < 0.1$): `yaw-hard-pca` 0.00%; `yaw-relaxed-eigengap(t=0.05)` 0.15%; `yaw-relaxed-sign(t=0.05)` 8.40%; `yaw-relaxed-joint(t=0.1)` 16.94%; `yaw-relaxed-sign(t=0.2)` 30.08%. The hard selector is exactly rigid by construction and sits at zero. Within the sign family, where only the cutoff differs, the collapsed fraction grows with the cutoff as expected (8.40% at $t=0.05$ to 30.08% at $t=0.2$). Across families it is not a single ordered parameter -- the variants relax different channels -- so no monotonicity is claimed between them.
 
 ## 6. Retrieval and information loss
 
@@ -190,6 +223,8 @@ The cost of stability here is **concentrated**, not a uniform accuracy penalty: 
 Differences are formed **within** each seed and then summarised; examples are never pooled across seeds. Every arm keeps its sign across all seeds.
 
 With three seeds the hard selector's cost relative to no canonicalization is small but **consistent in sign** rather than indistinguishable: a single seed's paired interval covers zero, while all three seeds place it on the same side. Canonicalization does not raise task accuracy here -- its value is invariance, and it is paid for.
+
+The two costs are of different kinds, and the distinction is the result. A hard selector carries a **small but consistent overall task cost** (-0.0152 +/- 0.0053 Recall@1, same sign on every seed) while remaining useful far from the stratum. Strong relaxation carries a **large and localised information cost**: `relaxed-sign(t=0.3)` is -0.1998 +/- 0.0040 overall -- an order of magnitude larger and among the most seed-stable numbers in the suite -- and that loss is concentrated where the frame collapses, reaching Recall@1 0.0852 near the stratum against 0.3300 far from it. Relaxation does not spread a uniform penalty; it destroys the identifying information exactly where it stops being rigid.
 
 ## 7. Molecular gradient sensitivity
 
@@ -254,6 +289,20 @@ The declared-channel table lives in `reports/active_strata.md`, generated by `py
 | JetClass jets | permutations S_n | sorting tie | 100.000% | **active** | sorting sensitivity p95 29.4 vs 1.0 untreated; permutation consistency 1.000 vs 0.071 |
 
 The same obstruction is present in every row. What differs is how much probability mass the data place near each locus, which is a property of the dataset rather than of the theory. Vehicles and pedestrians make the point sharpest because they share the pipeline and the canonicalizer exactly.
+
+### Did pedestrians activate the eigengap channel?
+
+Pedestrians were added to test one specific hypothesis: being closer to axisymmetric than vehicles, they might make the textbook eigenvalue-collision stratum the empirically populated one. The answer is read off the stored masses and tail ratios, not assumed.
+
+| class | $P(s_{yaw}<0.02)$ | $P(s_{sign}<0.02)$ | sign / eigengap mass | object tail ratio, eigengap | object tail ratio, sign |
+|---|---|---|---|---|---|
+| vehicles | 0.0193% | 2.6799% | 139x | 82.31x | 121.22x |
+| pedestrians | 0.0997% | 5.2769% | 53x | 1.15x | 24.40x |
+
+**Verdict: no.** Pedestrians carry 5.2x more mass within 0.02 of the eigengap stratum than vehicles, so the shift the hypothesis predicted is real and measurable. But the sign channel remains 53x more populated than the eigengap channel for pedestrians, so the eigengap channel does not become the populated one. The hypothesis is not confirmed, and it is retained here as stated rather than quietly dropped.
+
+**What pedestrians change instead is more interesting than what was predicted.** The eigengap tail ratio is 82x for vehicles and only 1.15x for pedestrians -- that is, for pedestrians the eigengap score carries essentially no information about where the canonicalizer is unstable. The reason is visible in the bins: a vehicle far from the eigengap stratum is *pinned*, with sensitivity at the no-op floor, whereas a pedestrian far from it is still unstable. Pedestrians do not populate the eigengap stratum; they remove the protection that a large eigengap gives a vehicle. Population mass near a stratum and the stratum's diagnostic value are different things, and this pair of classes separates them.
+
 
 **Seed stability of the absorption statistic (PCam).** Spearman(representation sensitivity, prediction sensitivity) -- near zero means the network masks the discontinuity rather than propagating it.
 

@@ -15,6 +15,7 @@ import os
 import numpy as np
 
 from . import seed_aggregate as _SA
+from . import sections as _SEC
 
 from .paper_artifacts import SOURCES, latest_runs
 
@@ -738,6 +739,17 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
         "along each object's long axis -- exactly the points that dominate "
         "$\\lambda_1$ -- and biasing $s_{yaw}$ downward. Found before any data was "
         "cached; now guarded by a brute-force equivalence test.")
+    vp = _SEC.vehicle_vs_pedestrian(out_root, heading="")
+    if vp:
+        S.append(("7e. Waymo vehicle versus pedestrian: a natural experiment",
+                  vp.split("\n", 2)[2] if vp.startswith("## ") else vp))
+    ps = _SEC.pose_space(out_root, heading="")
+    if ps:
+        S.append(("7f. Pose-space versus object-space sensitivity",
+                  (ps.split("\n", 2)[2] if ps.startswith("## ") else ps)
+                  + "\nFigure: `artifacts/iclr_main/fig_object_vs_pose.png` "
+                  "plots both spaces against each degeneracy score on shared "
+                  "log axes for both object classes.\n"))
     seed_md = _SA.seed_summary_markdown(out_root)
     if seed_md:
         S.append(("8b. Multi-seed results (trained experiments)",
@@ -813,9 +825,15 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
         "configurations, not a theoretical lower bound. (iii) The molecular "
         "energy/force models are small and briefly trained under a GPU-memory "
         "ceiling; their absolute accuracies must not be presented as competitive. "
-        "(iv) Waymo results use the validation split with vehicles only; "
-        "pedestrians, which are approximately vertical cylinders and so should be "
-        "far closer to the eigengap stratum, are not yet measured.")
+        "(iv) Waymo results cover vehicles and pedestrians, both from the "
+        "validation split, run through an identical pipeline. The prediction "
+        "that pedestrians -- being closer to axisymmetric -- would make the "
+        "eigengap stratum the populated one is NOT confirmed: they carry about "
+        "five times more mass near it than vehicles, but the sign channel "
+        "remains far more populated for them too. What they change is the "
+        "diagnostic value of the eigengap score rather than its occupancy. "
+        "Other classes and the training split remain unexamined, so no claim "
+        "is made about object classes in general.")
     S.append(("10. Recommended manuscript changes", "\n\n".join(claims)))
 
     from .. import report as R

@@ -274,3 +274,112 @@ def test_dissociation_paragraph_reads_the_ordering_off_the_data():
     for t in (txt, txt2):
         assert "weaker effect" not in t
         assert re.search(r"separate quantities", t)
+
+
+def _write_run(root, name, fname, payload, seed=0, final=True):
+    """Minimal run directory the section builders will read."""
+    import json
+    import os
+    d = os.path.join(root, f"{name}-20260101-000000")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, fname), "w") as f:
+        json.dump(payload, f)
+    with open(os.path.join(d, "manifest.json"), "w") as f:
+        json.dump({"name": name, "seed": seed, "final": final,
+                   "git": {"commit": "abc", "dirty": False}}, f)
+    return d
+
+
+def _pop(gap_002, sign_002):
+    def sweep(v):
+        return [{"threshold": 0.02, "fraction_below": v}]
+    return {"data": {"n_observations": 100, "n_tracks": 10},
+            "threshold_sweep_s_yaw": sweep(gap_002),
+            "threshold_sweep_s_sign": sweep(sign_002),
+            "threshold_sweep_s_joint": sweep(sign_002)}
+
+
+def _sens(gap_tail, sign_tail):
+    def ch(t):
+        return {"tail_ratio_p99": {"ratio": t, "low_bin": 10.0 * t,
+                                   "high_bin": 10.0, "low_bin_n": 100,
+                                   "high_bin_n": 100,
+                                   "low_bin_score_median": 0.01,
+                                   "high_bin_score_median": 0.9},
+                "spearman_with_inv_s": {"spearman": 0.5},
+                "bins_log": {"bins": []}}
+    return {"data": {"n_observations": 100},
+            "methods": {"yaw-hard-pca": {
+                "r=0.05": {}, "r=0.2": {
+                    "median": 1.0, "p95": 1.1, "p99": 1.2, "max": 9.0,
+                    "channels": {"s_yaw": ch(gap_tail), "s_sign": ch(sign_tail),
+                                 "s_joint": ch(sign_tail)}},
+                "r=0.8": {},
+            }}}
+
+
+def test_eigengap_verdict_is_no_when_sign_channel_stays_dominant(tmp_path):
+    """The hypothesis pedestrians were added to test must be answered, not assumed."""
+    from stabench.experiments import sections as SEC
+
+    root = str(tmp_path)
+    _write_run(root, "waymo-population-vehicle", "waymo_population.json",
+               _pop(0.0002, 0.027))
+    _write_run(root, "waymo-population-pedestrian", "waymo_population.json",
+               _pop(0.001, 0.053))
+    _write_run(root, "waymo-sensitivity-vehicle", "waymo_sensitivity.json",
+               _sens(82.0, 121.0))
+    _write_run(root, "waymo-sensitivity-pedestrian", "waymo_sensitivity.json",
+               _sens(1.15, 24.4))
+
+    txt = SEC.eigengap_activation(root)
+    assert "**Verdict: no.**" in txt
+    # the mass shift is real and must be stated, not buried
+    assert "5.0x more mass" in txt
+    # and the diagnostic-value reversal must be drawn out
+    assert "remove the protection" in txt
+
+
+def test_eigengap_verdict_reports_the_mass_shift_it_measures(tmp_path):
+    """A pedestrian eigengap mass exceeding the sign channel must not read 'no'."""
+    from stabench.experiments import sections as SEC
+
+    root = str(tmp_path)
+    _write_run(root, "waymo-population-vehicle", "waymo_population.json",
+               _pop(0.0002, 0.027))
+    # hypothetical world where pedestrians really do populate the eigengap
+    _write_run(root, "waymo-population-pedestrian", "waymo_population.json",
+               _pop(0.40, 0.05))
+    _write_run(root, "waymo-sensitivity-vehicle", "waymo_sensitivity.json",
+               _sens(82.0, 121.0))
+    _write_run(root, "waymo-sensitivity-pedestrian", "waymo_sensitivity.json",
+               _sens(90.0, 24.4))
+
+    txt = SEC.eigengap_activation(root)
+    # The verdict must flip with the data, not be hardcoded.
+    assert "**Verdict: yes.**" in txt
+    assert "**Verdict: no.**" not in txt
+    assert "has become the empirically active one" in txt
+    # and it must never assert that the sign channel is still dominant here
+    assert "more populated than the eigengap" not in txt
+
+
+def test_pose_space_section_reports_both_spaces_and_the_radius(tmp_path):
+    """Object and pose columns must be read at one named radius."""
+    from stabench.experiments import sections as SEC
+
+    root = str(tmp_path)
+    payload = _sens(82.0, 121.0)
+    payload["methods"]["yaw-hard-pca"]["pose_sensitivity[r=0.2]"] = {
+        "median": 0.34, "p95": 1.6, "p99": 4.5, "max": 900.0,
+        "max_pose_change_deg": 180.0,
+        "channels": payload["methods"]["yaw-hard-pca"]["r=0.2"]["channels"]}
+    _write_run(root, "waymo-sensitivity-vehicle", "waymo_sensitivity.json",
+               payload)
+
+    txt = SEC.pose_space(root)
+    assert "object p50" in txt and "pose p50" in txt
+    assert "r = 0.2" in txt          # the radius is named, not implied
+    assert "s_joint" in txt          # all three channels present
+    # the angle ceiling is distinguished from the rate
+    assert "max pose change" in txt

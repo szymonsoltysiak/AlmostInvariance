@@ -2,7 +2,8 @@
   "figures": {
     "main": [
       "fig_waymo_main.png",
-      "fig_molecular_main.png"
+      "fig_molecular_main.png",
+      "fig_object_vs_pose.png"
     ],
     "appendix": [
       "paretoA_stability_vs_rigidity.png",

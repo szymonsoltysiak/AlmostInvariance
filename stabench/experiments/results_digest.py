@@ -19,6 +19,7 @@ import os
 import numpy as np
 
 from . import seed_aggregate as _SA
+from . import sections as _SEC
 
 from .paper_artifacts import SOURCES, latest_runs
 
@@ -646,6 +647,19 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
         L.append("*Not run.*\n")
 
     # ============================================== cross-cutting conclusions
+    # Vehicle versus pedestrian, and pose space.  Both were present in the
+    # final-experiments report and missing here, which is why they are now
+    # built by one shared module rather than written twice.
+    vp = _SEC.vehicle_vs_pedestrian(out_root)
+    if vp:
+        L.append("---\n\n" + vp)
+    ps = _SEC.pose_space(out_root)
+    if ps:
+        L.append("---\n\n" + ps)
+        L.append("\nFigure: `artifacts/iclr_main/fig_object_vs_pose.png` plots "
+                 "both spaces against each degeneracy score on shared log axes "
+                 "for both object classes.\n")
+
     # Multi-seed results for every trained experiment.  Placed before the
     # cross-cutting conclusions because two of those conclusions depend on it:
     # which contrasts survive replication and which change sign.
@@ -664,11 +678,30 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
     L.append("---\n\n## Cross-cutting conclusions\n")
     L.append("""
 **1. Which singular stratum matters is an empirical question about the data, not
-a given.** In every real domain the *accessible* degeneracy turned out to be the
-secondary channel, not the classical repeated-eigenvalue one: the 180-degree
-sign stratum for LiDAR vehicles, $s_{23}$ rather than $s_{12}$ for molecules.
+a given.** In every real domain measured, the *accessible* degeneracy is the
+secondary channel rather than the classical repeated-eigenvalue one: the
+180-degree sign stratum for LiDAR, $s_{23}$ rather than $s_{12}$ for molecules.
 Conditioning only on the textbook degeneracy would have produced a spurious null
 twice over.
+
+This claim was then tested against the case designed to break it. Pedestrians
+were added specifically because, being closer to axisymmetric than vehicles,
+they might make the eigenvalue-collision stratum the populated one. They do not:
+they carry about five times more mass near it than vehicles, and the sign
+channel is still an order of magnitude more populated for them. The claim
+survives a deliberate attempt to falsify it rather than being carried forward by
+default.
+
+**1b. Population mass near a stratum and that stratum's diagnostic value are
+different properties.** The same pedestrian comparison separates them. The
+eigengap tail ratio -- how much more sensitive the most-degenerate bin is than
+the least -- is roughly 82x for vehicles and about 1.2x for pedestrians. For
+pedestrians the eigengap score therefore carries almost no information about
+where the canonicalizer is unstable, even though pedestrians sit *closer* to
+that stratum. The mechanism is visible in the bins: a vehicle far from the
+eigengap stratum is pinned, with sensitivity at the no-op floor, whereas a
+pedestrian far from it is still unstable. Pedestrians do not populate the
+stratum so much as remove the protection a large eigengap gives a vehicle.
 
 **2. Object-space sensitivity is a poor detector of tearing at exactly the
 stratum where tearing happens.** The correlation of object-space sensitivity with
@@ -678,6 +711,15 @@ the discrete choice flips, but the two configurations being exchanged are nearly
 identical, so the object barely moves. Pose-space measurement is required. This
 is the most portable methodological conclusion here, and it held in three
 independent domains.
+
+The binned tails quantify the gap that the correlations miss. Measured under the
+same perturbations at the same radius, the hard selector's tail ratio on the
+Waymo sign channel is 121x in object space against 338x in pose space, and on
+the joint channel 141x against 881x. Over the whole distribution the object-space
+p99 is 1.23 -- barely above the no-op floor of 1.0 -- while poses in the same run
+flip by up to 180 degrees. Pose sensitivity saturates at $180^\circ/r$, so where
+curves sit on that ceiling the differences are censored rather than small; the
+figure marks it.
 
 **3. Relaxation conceals the ambiguity rather than resolving it.** A relaxed
 frame's continuity can come entirely from its own collapse. A polar-projection
@@ -795,10 +837,14 @@ is now the first thing to check in any new domain.
   accuracies and MAEs are far from state of the art and must not be quoted as
   such. What the designs support are *relative* comparisons across symmetry
   mechanisms and within-method near/far ratios.
-* **Waymo results are validation-split vehicles only.** Pedestrians are
-  approximately vertical cylinders and so should be far closer to the eigengap
-  stratum; the theory predicts they behave oppositely to vehicles, which makes
-  them the single most informative remaining addition.
+* **Waymo covers two object classes, both from the validation split.**
+  Vehicles and pedestrians are run through an identical pipeline, which is what
+  makes the comparison a natural experiment rather than a comparison of two
+  setups. The prediction that pedestrians would make the eigengap stratum the
+  populated one was **not** confirmed -- see the vehicle-versus-pedestrian
+  section -- and what they change instead is the diagnostic value of that
+  score, not its occupancy. Other classes (cyclists, signs) and the training
+  split remain unexamined.
 * **No sensitivity estimate here is a certified supremum.** All are empirical
   estimates from finite restarts, labelled as such throughout.
 * **The Pareto figures are empirical frontiers over evaluated configurations**,

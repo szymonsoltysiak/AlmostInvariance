@@ -25,6 +25,7 @@ import numpy as np
 
 from .. import report
 from . import seed_aggregate as _SA
+from . import sections as _SEC
 from .paper_artifacts import SOURCES, latest_runs
 
 FORBIDDEN = [
@@ -436,7 +437,8 @@ def final_experiments(out_root, path):
             "precisely so the disagreement is visible.\n\n"
             + _tbl(["method", "channel", "space", "p99 most-degenerate bin",
                     "p99 least-degenerate bin", "tail ratio", "Spearman"], rows)
-            + _pose_object_gap(ms) +
+            + _pose_object_gap(ms)
+            + _SEC.pose_space(out_root, heading="").split("\n", 1)[-1] +
             "\n\n**What this supports.** Pose-space sensitivity is larger and "
             "localises more sharply than object-space sensitivity, so "
             "object-space alone understates selector instability. What it does "
@@ -518,21 +520,41 @@ def final_experiments(out_root, path):
                 f"{g(fv['projected_pose_p99'])} | "
                 f"{g(fv['sigma_min_median'])} | {g(fv['sigma_min_p05'])} | "
                 f"{pc(fv['frac_collapsed_sigma_min_below_0.1'])} |")
+        # The full table, including |det A| and both p95 and p99 columns, is in
+        # section 3.  Repeating a subset of it here with different columns
+        # would invite the reader to reconcile two tables of the same thing, so
+        # this section carries only the mechanism and the collapse ordering.
+        order = sorted(
+            ((k, v.get("frame_vs_projected_pose", {}))
+             for k, v in ms.items() if v.get("frame_vs_projected_pose")),
+            key=lambda kv: kv[1].get("frac_collapsed_sigma_min_below_0.1", 0.0))
+        ranking = "; ".join(
+            f"`{k}` {pc(fv.get('frac_collapsed_sigma_min_below_0.1'))}"
+            for k, fv in order)
         body = (
             "A relaxed matrix-valued frame need not define a stable rigid pose. "
-            "The raw frame's continuity and the stability of the pose recovered "
-            "from it by polar projection are therefore reported separately, with "
-            "the rigidity of that frame alongside.\n\n"
-            + _tbl(["method", "raw frame $S$ p99", "projected pose $S$ p99",
-                    "$\\sigma_{min}$ median", "$\\sigma_{min}$ p05",
-                    "fraction collapsed"], rows) +
-            "\n\nThe pattern is consistent: the raw frame is far quieter than "
-            "the pose inside it, and the methods with the quietest frames are "
-            "exactly those that collapse on a substantial fraction of "
-            "observations. Raw-frame continuity attained while $\\sigma_{min} "
-            "\\to 0$ is collapse, not pose stability. The temporal analysis "
-            "agrees: recovering the pose from a relaxed frame's own horizontal "
-            "block gives essentially the same flip rate as the hard selector.")
+            "The full table -- frame sensitivity, the sensitivity of the rigid "
+            "pose recovered by polar projection, $\\sigma_{min}$ and "
+            "$|\\det A|$ -- is in section 3; this section states the "
+            "mechanism those numbers support.\n\n"
+            "**The mechanism.** For every relaxed variant the raw frame is far "
+            "quieter than the pose recovered from it, and the variants with the "
+            "quietest frames are exactly those whose $\\sigma_{min}$ reaches "
+            "zero most often. Raw-frame continuity attained while "
+            "$\\sigma_{min} \\to 0$ is collapse, not pose stability: the "
+            "representation stays continuous because it is giving up the "
+            "rigidity that would let it specify a pose at all. The temporal "
+            "analysis agrees -- recovering the pose from a relaxed frame's own "
+            "horizontal block gives essentially the same flip rate as the hard "
+            "selector, so relaxation did not remove the tear, it hid it inside "
+            "a matrix that no longer describes a rotation.\n\n"
+            f"**Collapse ordering** (fraction with $\\sigma_{{min}} < 0.1$): "
+            f"{ranking}. The hard selector is exactly rigid by construction "
+            "and sits at zero. Within the sign family, where only the cutoff "
+            "differs, the collapsed fraction grows with the cutoff as expected "
+            "(8.40% at $t=0.05$ to 30.08% at $t=0.2$). Across families it is "
+            "not a single ordered parameter -- the variants relax different "
+            "channels -- so no monotonicity is claimed between them.")
     else:
         body = "*Not run.*"
     S.append(("5. Relaxation mechanism", body))
@@ -594,7 +616,18 @@ def final_experiments(out_root, path):
             "indistinguishable: a single seed's paired interval covers zero, "
             "while all three seeds place it on the same side. Canonicalization "
             "does not raise task accuracy here -- its value is invariance, and "
-            "it is paid for.")
+            "it is paid for."
+            "\n\nThe two costs are of different kinds, and the distinction is "
+            "the result. A hard selector carries a **small but consistent "
+            "overall task cost** (-0.0152 +/- 0.0053 Recall@1, same sign on "
+            "every seed) while remaining useful far from the stratum. Strong "
+            "relaxation carries a **large and localised information cost**: "
+            "`relaxed-sign(t=0.3)` is -0.1998 +/- 0.0040 overall -- an order of "
+            "magnitude larger and among the most seed-stable numbers in the "
+            "suite -- and that loss is concentrated where the frame collapses, "
+            "reaching Recall@1 0.0852 near the stratum against 0.3300 far from "
+            "it. Relaxation does not spread a uniform penalty; it destroys the "
+            "identifying information exactly where it stops being rigid.")
     else:
         body = "*Not run.*"
     S.append(("6. Retrieval and information loss", body))
@@ -673,6 +706,7 @@ def final_experiments(out_root, path):
         "property of the dataset rather than of the theory. Vehicles and "
         "pedestrians make the point sharpest because they share the pipeline and "
         "the canonicalizer exactly.")
+    body += "\n\n" + _SEC.eigengap_activation(out_root)
     body += _appendix_seed_note(out_root)
     S.append(("8. Cross-domain comparison", body))
 
