@@ -32,7 +32,7 @@ Findings supported by the stored results below. Every number in this report is r
 | spice_population | `runs/spice-population-20260821-225951` | `efbc35a12a` | True | 0 |
 | spice_energy_force | `runs/spice-energy-force-20260822-014256` | `d27e4e6ce6` | True | 0 |
 | pcam | `runs/pcam-20260822-093612` | `70a316da97` | True | 0 |
-| jetclass | *not run* | - | - | - |
+| jetclass | `runs/jetclass-20260822-094800` | `0fee688c19` | True | 0 |
 
 ## 2. Waymo population geometry
 
@@ -281,8 +281,24 @@ $\rho$(rep, pred) is the scale-free statistic: it asks whether patches whose can
 
 ## 7d. Sets: JetClass (Experiment D)
 
-**Not yet run.** This section is intentionally empty rather than speculative. Produce it with `python -m stabench.run jetclass`.
+40,000 jets (28,000 train / 12,000 test), top-32 particles by $p_T$.
 
+**Population geometry, and the sharpest cross-domain contrast in this report.** The normalised tie gap has median 0.000277: $P(<$1e-05$)$=0.310 · $P(<$1e-04$)$=0.382 · $P(<$1e-03$)$=0.789 · $P(<$1e-02$)$=1.000 · $P(<$1e-01$)$=1.000. Real jets sit essentially *always* near the permutation singular set, because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum; jets almost always approach theirs. The topology is the same in both cases -- what differs is how much probability mass the data places near the singular set, which is exactly the distinction the manuscript draws.
+
+Permuting a set is an **exact** group action, so unlike the image case there is no resampling floor and an invariant method's consistency really is 1.
+
+| method | $\tau$ | acc | AUROC | perm consistency | rep $S$ p95 | $\rho$(rep,$1/\Delta$) | $\rho$(rep,pred) |
+|---|---|---|---|---|---|---|---|
+| no-canon | - | 0.7176 | 0.7863 | 0.0966 | 1.0000 | -0.129 | 0.046 |
+| augment-perm | - | 0.6698 | 0.7231 | 0.9082 | 1.0000 | -0.129 | -0.051 |
+| hard-sort | - | 0.7110 | 0.7780 | 1.0000 | 29.3282 | -0.176 | 0.520 |
+| soft-sort=tau=0.001 | 0.001 | 0.7076 | 0.7735 | 1.0000 | 24.9445 | -0.228 | 0.459 |
+| soft-sort=tau=0.01 | 0.01 | 0.7131 | 0.7812 | 1.0000 | 8.2345 | -0.243 | 0.307 |
+| soft-sort=tau=0.05 | 0.05 | 0.7198 | 0.7928 | 1.0000 | 2.2518 | -0.205 | 0.241 |
+| soft-sort=tau=0.2 | 0.2 | 0.7259 | 0.7946 | 1.0000 | 0.9711 | -0.060 | 0.286 |
+| soft-sort=tau=1.0 | 1.0 | 0.7183 | 0.7839 | 1.0000 | 0.6493 | 0.533 | 0.233 |
+| deepsets | - | 0.6692 | 0.7300 | 1.0000 | 1.0000 | -0.129 | 0.004 |
+| set-transformer | - | 0.8214 | 0.9011 | 1.0000 | 1.0000 | -0.129 | 0.106 |
 
 ## 8. Empirical Pareto frontier
 
