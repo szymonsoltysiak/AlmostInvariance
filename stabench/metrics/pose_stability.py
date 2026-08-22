@@ -168,6 +168,7 @@ def projected_pose_sensitivity(method, x, r=0.2, restarts=16, generator=None,
     rig0 = frame_rigidity(out0.frame)
     worst_raw = torch.zeros(B, device=x.device)
     worst_pose = torch.zeros(B, device=x.device)
+    worst_angle = torch.zeros(B, device=x.device)   # raw angle, not a rate
     denom = max(r, 1e-12)
     for _ in range(restarts):
         noise = torch.randn(x.shape, device=x.device, dtype=x.dtype,
@@ -177,12 +178,18 @@ def projected_pose_sensitivity(method, x, r=0.2, restarts=16, generator=None,
         o1 = method(x + delta)
         worst_raw = torch.maximum(
             worst_raw, (o1.frame - out0.frame).reshape(B, -1).norm(dim=1) / denom)
-        d = yaw_distance(frame_yaw_angle(o1.frame), a0)
-        worst_pose = torch.maximum(worst_pose, torch.nan_to_num(d) / denom)
+        d = torch.nan_to_num(yaw_distance(frame_yaw_angle(o1.frame), a0))
+        worst_angle = torch.maximum(worst_angle, d)
+        worst_pose = torch.maximum(worst_pose, d / denom)
     if in_degrees:
         worst_pose = torch.rad2deg(worst_pose)
+        worst_angle = torch.rad2deg(worst_angle)
     return {"raw_frame_sensitivity": worst_raw,
             "projected_pose_sensitivity": worst_pose,
+            # the raw angular change, which unlike the sensitivity RATE is
+            # bounded by 180 degrees; conflating the two produced a nonsensical
+            # "900 degree" figure in an earlier version
+            "max_pose_change_deg": worst_angle,
             "sigma_min": rig0["sigma_min"], "sigma_max": rig0["sigma_max"],
             "abs_det": rig0["abs_det"],
             "orthogonality_defect": rig0["orthogonality_defect"],

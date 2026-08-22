@@ -52,6 +52,28 @@ from ..reproducibility import RunManifest
 from ..stats import (conditioned_bins, grouped_bootstrap_ci, loglog_fit,
                      partial_spearman, spearman_ci, stratified_spearman)
 
+
+def _tail_ratio(binned, q="q0.99"):
+    """Ratio of the tail statistic in the lowest degeneracy bin to the highest.
+
+    This, not a rank correlation, is the right statistic for a tail effect.
+    Only a small fraction of observations tear, so Spearman over the whole
+    distribution stays near zero while the p99 in the most-degenerate bin is
+    orders of magnitude above the least-degenerate one.  Both are reported, and
+    the disagreement between them is itself the methodological point.
+    """
+    b = (binned or {}).get("bins") or []
+    if len(b) < 2:
+        return {"ratio": float("nan"), "n_bins": len(b)}
+    lo, hi = b[0], b[-1]
+    return {"low_bin": lo.get(q), "high_bin": hi.get(q),
+            "ratio": (lo.get(q) / hi.get(q)
+                      if hi.get(q) not in (None, 0) else float("inf")),
+            "low_bin_n": lo.get("n"), "high_bin_n": hi.get("n"),
+            "low_bin_score_median": lo.get("score_median"),
+            "high_bin_score_median": hi.get("score_median"),
+            "statistic": q}
+
 DEFAULT_CACHE = os.path.join(os.environ.get("STABENCH_DATA", "data"), "cache",
                              "waymo-2.0.1-validation-vehicle")
 # Total-norm perturbation radii in metres.  With N resampled points a total-norm
@@ -221,6 +243,9 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                                                  mode="log"),
                     "bins_quantile": conditioned_bins(cvals, sens, n_bins=10,
                                                       mode="quantile"),
+                    "tail_ratio_p99": _tail_ratio(
+                        conditioned_bins(cvals, sens, n_bins=10,
+                                         mode="quantile")),
                     # power law over the documented range where s is resolved
                     "powerlaw": loglog_fit(cvals, sens, n_boot=400, seed=seed),
                     # Also fit over RESTRICTED ranges (plan §20). A single global fit
@@ -290,6 +315,8 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                     "bins_log": conditioned_bins(cv, psn, n_bins=10, mode="log"),
                     "bins_quantile": conditioned_bins(cv, psn, n_bins=10,
                                                       mode="quantile"),
+                    "tail_ratio_p99": _tail_ratio(
+                        conditioned_bins(cv, psn, n_bins=10, mode="quantile")),
                 }
             entry[f"pose_sensitivity[r={r}]"] = rec
         # also measure with the half-turn quotiented out, so the difference
@@ -478,6 +505,29 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
             f"{g['orthogonality_defect']['median']:.4g} |")
 
     pk = f"pose_sensitivity[r={r0}]"
+    # tail-ratio table: lowest vs highest degeneracy bin, both spaces
+    tail_rows = ["| method | channel | space | p99 in most-degenerate bin | "
+                 "p99 in least-degenerate bin | tail ratio | Spearman | n per bin |",
+                 "|---" * 8 + "|"]
+    for label, e in results.items():
+        if label.startswith("_") or f"r={r0}" not in e:
+            continue
+        for cname in ("s_yaw", "s_sign"):
+            specs = [("object", e[f"r={r0}"]["channels"][cname])]
+            if pk in e:
+                specs.append(("pose", e[pk]["channels"][cname]))
+            for space, ch in specs:
+                tr = ch.get("tail_ratio_p99", {})
+                if not np.isfinite(tr.get("ratio", float("nan"))):
+                    continue
+                tail_rows.append(
+                    f"| {label} | {cname} | {space} | "
+                    f"{tr.get('low_bin', float('nan')):.4g} | "
+                    f"{tr.get('high_bin', float('nan')):.4g} | "
+                    f"**{tr['ratio']:.1f}x** | "
+                    f"{ch['spearman_with_inv_s']['spearman']:+.3f} | "
+                    f"{tr.get('low_bin_n')} |")
+
     pose_rows = ["| method | object $S$ p95 | object $S$ p99 | pose $S$ p95 | "
                  "pose $S$ p99 | max pose change | $\\rho$(pose,$1/s_{yaw}$) | "
                  "$\\rho$(pose,$1/s_{sign}$) | $\\rho$(pose,$1/s_{joint}$) | "
@@ -556,12 +606,17 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         "\\to 0$ means the frame has stopped estimating a pose.\n\n"
         + "\n".join(rig_rows) +
         "\n\n### Object-space versus pose-space sensitivity\n\n"
-        "These are measured under the **same** perturbations. Near a symmetry "
-        "the two configurations the selector chooses between are nearly "
-        "identical, so exchanging them barely moves the canonicalized object "
-        "even though the selector has jumped by half a turn. Where the two "
-        "columns disagree, object-space sensitivity is not a sufficient "
-        "stability metric for the method.\n\n" + "\n".join(pose_rows) +
+        "Measured under the **same** perturbations. Near a symmetry the two "
+        "configurations the selector chooses between are nearly identical, so "
+        "exchanging them barely moves the canonicalized object even though the "
+        "selector has jumped by half a turn.\n\n"
+        "**Read the tail ratio, not the correlation.** Only a small fraction of "
+        "observations tear, so a rank correlation over the whole distribution "
+        "stays near zero while the p99 in the most-degenerate bin sits orders of "
+        "magnitude above the least-degenerate one. Both are reported below, and "
+        "where they disagree the binned tail is the statistic that reflects the "
+        "phenomenon.\n\n" + "\n".join(tail_rows) +
+        "\n\n" + "\n".join(pose_rows) +
         ("\n\n### Relaxed frames: raw frame versus projected rigid pose\n\n"
          "A relaxed matrix-valued frame need not define a stable rigid pose. "
          "These columns separate the continuity of the raw frame from the "
