@@ -19,6 +19,7 @@ ICLR real-data experiments (docs/iclr_experiment_plan.md)
   artifacts                       regenerate every paper figure/table from
                                   stored results (no model re-runs)
   final-report                    write reports/iclr_realdata_results.md
+  results-digest                  write RESULTS_ICLR.md (all results + summary)
   waymo-check                     verify Waymo licence/auth + unprojection
   waymo-cache --segments N        build the Waymo object-crop cache
   waymo-population                A1: Waymo near-singular mass (§5)
@@ -108,6 +109,9 @@ def main(argv=None):
 
     ar = sub.add_parser("artifacts"); _common(ar)
     ar.add_argument("--report-dir", default="reports/artifacts")
+
+    rd = sub.add_parser("results-digest"); _common(rd)
+    rd.add_argument("--path", default="RESULTS_ICLR.md")
 
     fr = sub.add_parser("final-report"); _common(fr)
     fr.add_argument("--path", default="reports/iclr_realdata_results.md")
@@ -280,6 +284,8 @@ def main(argv=None):
             min_track_length=args.min_track_length, min_gap=args.min_gap,
             steps=args.steps, batch=args.batch,
             methods=(args.methods.split(",") if args.methods else None), **kw)
+    elif args.cmd == "results-digest":
+        X.results_digest.build(out_root=args.out_root, path=args.path)
     elif args.cmd == "final-report":
         X.final_report.build(out_root=args.out_root, path=args.path)
     elif args.cmd == "waymo-intervention":
