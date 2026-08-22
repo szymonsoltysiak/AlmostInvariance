@@ -362,8 +362,8 @@ Dataset, sensor, crop construction, degeneracy definitions and canonicalizer are
 
 | class | population obs | population tracks | temporal tracks | temporal steps | sensitivity obs |
 |---|---|---|---|---|---|
-| vehicles | 347,775 | 4,067 | 3268 | 315,900 | 6000 |
-| pedestrians | 72,183 | 768 | 642 | 64,156 | 6000 |
+| vehicles | 347,775 | 4,067 | 3,268 | 315,900 | 6,000 |
+| pedestrians | 72,183 | 768 | 642 | 64,156 | 6,000 |
 
 ### Population mass near each singular channel
 
@@ -396,15 +396,15 @@ A track is the unit here: this asks how close a given object ever comes to the s
 
 ### Confounder controls
 
-Pedestrians carry far fewer points than vehicles, so the class difference has to survive controls before any claim about object geometry. Three independent controls are reported, and they agree.
+Pedestrians carry far fewer points than vehicles, so the class difference has to survive controls before any claim about object geometry. Three independent controls are reported below.
 
-1. **Stratified** by joint point-count and sensor-range strata: pedestrians closer in 9 of 9 strata, median ratio -x.
-2. **Matched** cohort of 62,016 pairs at - versus - median points and - versus - m median range: median $s_{yaw}$ - versus -, and a ratio below 0.05 of -x.
-3. **Residualised**: Spearman(class, $s_{yaw}$) = -, and - after removing point count and sensor range in rank space -- essentially unchanged.
+1. **Stratified** by joint point-count and sensor-range strata: pedestrians closer in 9 of 9 strata, median ratio 5.27x.
+2. **Matched** cohort of 62,016 pairs at 34 versus 34 median points and 40.97 versus 40.98 m median sensor range: median $s_{yaw}$ 0.7490 versus 0.5104, and $P(s_{yaw} < 0.05)$ of 0.135% versus 0.611% (4.51x).
+3. **Residualised**: Spearman(class, $s_{yaw}$) = -0.357 [-0.374, -0.336] (cluster bootstrap over 4,835 tracks, n = 419,958), and -0.355 after removing point count and sensor range in rank space -- essentially unchanged. A negative value means the pedestrian class sits *closer* to the stratum.
 
 A parametric interaction model is reported alongside ($R^2$ = 0.648, n = 419,958), with the class interaction coefficient 1.107. The binned tables above remain the primary evidence; the model is a summary and is not the basis of any claim.
 
-The class effect is therefore not a sparsity artefact.
+All three controls agree, so the class effect is not a sparsity artefact.
 
 ### Temporal pose tearing, both classes
 
@@ -482,6 +482,32 @@ Pose-space units are degrees per unit input norm. The angle itself cannot exceed
 
 The tail ratio is the statistic that reflects this phenomenon and the Spearman coefficient is reported beside it precisely because they disagree: only a small fraction of observations tear, so a rank correlation computed over the whole distribution can be near zero, or of the wrong sign, while the most-degenerate bin's p99 sits orders of magnitude above the least-degenerate one. The binned quantities are the primary evidence.
 
+### Paired comparison on identical examples
+
+The summary tables above bin the two spaces over different numbers of examples: object-space sensitivity is evaluated on the full sample (6,000) and the projected pose on a prefix subset (2,048), because the pose measurement needs a frame per restart and costs far more. The per-example arrays are stored and the pose subset is a prefix of the same sample, so the comparison is redone here on the **intersection** -- identical examples, identical quantile bins, identical bin counts -- and nothing had to be re-run.
+
+| class | channel | n per bin | object p99 near | object p99 far | object tail ratio | pose p99 near | pose p99 far | pose tail ratio | pose / object |
+|---|---|---|---|---|---|---|---|---|---|
+| vehicles | s_yaw | 205 | 111 | 1 | **111.0x** | 899.3 | 1.033 | **870.2x** | 7.8x |
+| vehicles | s_sign | 205 | 186.3 | 1.09 | **170.8x** | 900 | 2.661 | **338.2x** | 2.0x |
+| vehicles | s_joint | 205 | 186.3 | 1.003 | **185.7x** | 900 | 1.022 | **880.8x** | 4.7x |
+| pedestrians | s_yaw | 205 | 30.29 | 28.85 | **1.0x** | 887.7 | 863.8 | **1.0x** | 1.0x |
+| pedestrians | s_sign | 205 | 42.52 | 1.482 | **28.7x** | 900 | 23.6 | **38.1x** | 1.3x |
+| pedestrians | s_joint | 205 | 42.52 | 1.025 | **41.5x** | 900 | 5.45 | **165.1x** | 4.0x |
+
+All quantities at r = 0.2. The bin counts are now equal by construction, so the pose-versus-object gap cannot be attributed to a difference in sample size.
+
+
+And the direct paired event: when the selected pose swings, does the object move with it? A range of "object essentially unmoved" cutoffs is reported rather than one, since the no-op response is 1.0 and any single cutoff would be arbitrary.
+
+| class | pose change | n flips | rate | object < 1.02 | < 1.05 | < 1.10 | < 1.25 |
+|---|---|---|---|---|---|---|---|
+| vehicles | $>90^\circ$ | 10 | 0.49% | 20.0% (2) | 20.0% (2) | 20.0% (2) | 20.0% (2) |
+| vehicles | $>150^\circ$ | 10 | 0.49% | 20.0% (2) | 20.0% (2) | 20.0% (2) | 20.0% (2) |
+| pedestrians | $>90^\circ$ | 57 | 2.78% | 12.3% (7) | 19.3% (11) | 22.8% (13) | 24.6% (14) |
+| pedestrians | $>150^\circ$ | 57 | 2.78% | 12.3% (7) | 19.3% (11) | 22.8% (13) | 24.6% (14) |
+
+**What this does and does not support.** Two things are worth stating against interest. First, the counts at $>90^\circ$ and $>150^\circ$ are identical in both classes: at this radius a pose either barely moves or turns essentially all the way over, which is what a sign-stratum tear looks like and not what a steep continuous response looks like. Second, most flips are **not** invisible in object space -- roughly one flip in five leaves object-space sensitivity at the no-op floor, so the stronger claim that object-space measurement is blind to the tear is not supported. For vehicles the flip count is only 10 of 2,048 at this radius, too few to attach a percentage to; the pedestrian count (57) is what the one-in-five figure rests on. What the paired numbers do support is the weaker and sufficient claim: pose space is the more sensitive detector, with a larger tail ratio in every channel where either space localises at all, so object-space sensitivity alone understates selector instability and should not be used as the only measure.
 ### Relaxed frames: continuity, recovered pose, and rigidity together
 
 A relaxed matrix-valued frame $A$ need not define a stable rigid pose. Reporting its continuity alone would present collapse as stability, so the frame sensitivity, the sensitivity of the rigid pose recovered from it by polar projection, and the rigidity of $A$ itself all appear together.
@@ -585,6 +611,8 @@ This section is deliberately not empty.
 **Three molecular arms have no seed-robust direction on force MAE.** `hard-pca`, `finite=k=4` and `group-avg=k=8` change the sign of their difference from the raw baseline between seeds -- `hard-pca` is +0.61 on seed 0 and -0.19 on seed 1 -- so any single-seed ranking among them is noise. This is why the molecular experiment is scoped to sensitivity rather than accuracy, and it is the direct evidence against reading a force-MAE penalty as caused by canonicalization.
 
 ## 10. Recommended manuscript changes
+
+**Claim 0 (main text).** **Singular-set occupancy and singular-set diagnostic value are distinct empirical properties.** Under an identical sensor, preprocessing and canonicalization pipeline, pedestrians lie substantially closer to the PCA eigengap stratum than vehicles (0.0997% against 0.0193% within 0.02, 5.2x more mass, and the gap survives stratified, matched and residualised controls) and their pose-sensitivity tail is dramatically heavier (p99 899.5 against 4.523 at r = 0.2). They also tear far more on real tracks: 28.36% of consecutive steps exceed 90 degrees [27.60%, 29.18%] against 10.55% [10.14%, 10.95%], with track-clustered intervals. Yet the eigengap still fails to say *where* pedestrian instability occurs: its tail ratio is 1.15x for pedestrians against 82x for vehicles, and the sign channel remains 53x more populated than the eigengap channel for pedestrians. Both classes still localise most strongly through the sign and joint channels (sign risk ratio 2.37 for pedestrians, 8.69 for vehicles). Being nearer a stratum did not make that stratum the useful predictor.
 
 **Claim 1 (main text).** On real autonomous-driving LiDAR, deterministic yaw canonicalization tears on a substantial minority of consecutive-frame steps (10.5% exceed 90 degrees over 315,900 steps), and the tearing is concentrated near the singular set (43% versus 5%).
 * *Support:* Table in §4; Figure 3 case studies.

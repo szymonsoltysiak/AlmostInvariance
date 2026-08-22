@@ -383,3 +383,131 @@ def test_pose_space_section_reports_both_spaces_and_the_radius(tmp_path):
     assert "s_joint" in txt          # all three channels present
     # the angle ceiling is distinguished from the rate
     assert "max pose change" in txt
+
+
+def test_placeholder_dashes_in_prose_are_a_failure(tmp_path):
+    """A report must not state a result it could not read.
+
+    The confounder section once shipped reading "median ratio -x" directly
+    above the conclusion that the effect was not a sparsity artefact.
+    """
+    from stabench.experiments import validate_results as V
+
+    p = tmp_path / "bad.md"
+    p.write_text(
+        "# r\n\n"
+        "1. **Stratified** ... median ratio -x.\n"
+        "2. **Matched** cohort at - versus - median points.\n"
+        "3. **Residualised**: Spearman = -, and - after removing.\n\n"
+        "| method | value |\n|---|---|\n| a | - |\n\n"
+        "The class effect is therefore not a sparsity artefact.\n")
+
+    f = V.check_placeholder_values([str(p)])[0]
+    assert f.level == "FAIL"
+    assert "unfilled value" in f.message
+    # A dash inside a table row means "not applicable" and must not trip it.
+    good = tmp_path / "good.md"
+    good.write_text("# r\n\n| method | value |\n|---|---|\n| a | - |\n\nFine.\n")
+    assert V.check_placeholder_values([str(good)])[0].level == "OK"
+
+
+def test_heavy_tail_prose_is_checked_against_the_named_method(tmp_path):
+    """The check must read the row of the method the prose names.
+
+    Taking the max over the whole section passed a section that claimed a heavy
+    tail for finite-frame(K=4) while its own row showed 0.989, because a
+    different method's row held 5.7.
+    """
+    import stabench.experiments.validate_results as V
+
+    p = tmp_path / "a2.md"
+    p.write_text(
+        "## A2 -- Sensitivity localisation\n\n"
+        "| method | p50 | p95 | p99 |\n|---|---|---|---|\n"
+        "| yaw-relaxed-sign(t=0.05) | 1.001 | 2.33 | 5.738 |\n"
+        "| finite-frame(K=4) | 0.9882 | 0.9887 | 0.9891 |\n\n"
+        "Note `finite-frame(K=4)`: flat at p50/p95 but a heavy p99 tail.\n")
+
+    orig = V.GENERATED
+    V.GENERATED = {str(p): None}
+    try:
+        fs = V.check_prose_vs_tables()
+    finally:
+        V.GENERATED = orig
+    fails = [f for f in fs if f.level == "FAIL"]
+    assert fails, "a contradicted per-method claim must fail"
+    assert "finite-frame(K=4)" in fails[0].message
+    assert "0.989" in fails[0].message
+
+
+def test_paired_object_pose_uses_equal_bin_counts():
+    """The paired comparison must not compare unequal samples."""
+    from stabench.experiments import sections as SEC
+
+    D = SEC.paired_object_pose()
+    if not D:
+        import pytest as _p
+        _p.skip("sensitivity runs with per-example arrays not present")
+    for cls, rec in D.items():
+        counts = {c["n_bin"] for c in rec["channels"].values()}
+        assert len(counts) == 1, f"{cls}: unequal bin counts {counts}"
+        assert rec["n"] <= rec["n_full"]
+        for ch, c in rec["channels"].items():
+            # both spaces read on the same n, so ratios are comparable
+            assert c["object_ratio"] > 0 and c["pose_ratio"] > 0
+
+
+def test_confounder_conclusion_is_gated_on_available_controls(tmp_path):
+    """A missing control must weaken the conclusion, not be papered over."""
+    import json
+
+    from stabench.experiments import sections as SEC
+
+    root = str(tmp_path)
+    _write_run(root, "waymo-population-vehicle", "waymo_population.json",
+               _pop(0.0002, 0.027))
+    _write_run(root, "waymo-population-pedestrian", "waymo_population.json",
+               _pop(0.001, 0.053))
+    # class comparison with ONLY the stratified control populated
+    _write_run(root, "waymo-class-comparison", "waymo_class_comparison.json",
+               {"confounder_controls": {
+                   "stratified_verdict": {"n_strata": 9,
+                                          "n_strata_pedestrian_closer": 9,
+                                          "median_ratio_across_strata": 5.27},
+                   "matched": {}, "residualised": {}}})
+
+    txt = SEC.vehicle_vs_pedestrian(root)
+    assert "median ratio 5.27x" in txt
+    assert "**Qualified:**" in txt
+    # The claim must be explicitly declined, not asserted.
+    assert "is not made here" in txt
+    assert "All three controls agree" not in txt
+    assert "therefore not a sparsity artefact" not in txt
+
+    # With all three present, the full conclusion is allowed.
+    _write_run(root, "waymo-class-comparison-b",
+               "waymo_class_comparison.json",
+               {"confounder_controls": {
+                   "stratified_verdict": {"n_strata": 9,
+                                          "n_strata_pedestrian_closer": 9,
+                                          "median_ratio_across_strata": 5.27},
+                   "matched": {"n_pairs": 10, "vehicle_median_s_yaw": 0.7,
+                               "pedestrian_median_s_yaw": 0.5,
+                               "vehicle_median_points": 34,
+                               "pedestrian_median_points": 34,
+                               "vehicle_median_range": 41.0,
+                               "pedestrian_median_range": 41.0,
+                               "threshold_sweep": {
+                                   "vehicle": [{"threshold": 0.05,
+                                                "fraction_below": 0.001}],
+                                   "pedestrian": [{"threshold": 0.05,
+                                                   "fraction_below": 0.006}]}},
+                   "residualised": {
+                       "spearman(class, s_yaw)": {
+                           "spearman": -0.357, "ci95": [-0.374, -0.336],
+                           "n": 100, "n_groups": 10},
+                       "partial_spearman(class, s_yaw | points, range)": {
+                           "partial_spearman": -0.355}}}})
+    txt2 = SEC.vehicle_vs_pedestrian(root)
+    assert "All three controls agree" in txt2
+    assert "**Qualified:**" not in txt2

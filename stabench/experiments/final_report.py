@@ -834,6 +834,10 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
         "diagnostic value of the eigengap score rather than its occupancy. "
         "Other classes and the training split remain unexamined, so no claim "
         "is made about object classes in general.")
+    ped = _SEC.pedestrian_headline(out_root)
+    if ped:
+        claims.insert(0, "**Claim 0 (main text).** " + ped)
+
     S.append(("10. Recommended manuscript changes", "\n\n".join(claims)))
 
     from .. import report as R

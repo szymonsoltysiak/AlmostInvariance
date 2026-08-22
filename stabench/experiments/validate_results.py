@@ -283,14 +283,44 @@ def check_prose_vs_tables(out_root="runs") -> list:
             body = text[start:start + (nxt.start() if nxt else len(text))]
             if not re.search(r"heavy (p99|tail)|heavy-tailed", body, re.I):
                 continue
-            nums = [float(x) for x in re.findall(r"\|\s*([0-9]+\.?[0-9eE+-]*)\s*(?=\|)",
-                                                body) if _finite(x)]
-            if nums and max(nums) < 2.0:
-                out.append(Finding(
-                    "WARN", "prose-vs-table",
-                    f"{path}, section '{m.group(0).strip()[:50]}' describes a "
-                    f"heavy tail but the largest tabulated value is "
-                    f"{max(nums):.3g}"))
+            # Check the row of the method the prose actually names.  Taking the
+            # max over the whole section was too coarse: a section once claimed
+            # a heavy tail for finite-frame(K=4) while its own row showed 0.989,
+            # and the check passed because a different method's row held 5.7.
+            named = set()
+            for sent in re.split(r"(?<=[.!?])\s+", body):
+                if re.search(r"heavy (p99|tail)|heavy-tailed", sent, re.I):
+                    named.update(re.findall(r"`([^`]+)`", sent))
+            checked = False
+            for meth in sorted(named):
+                for line in body.splitlines():
+                    st = line.strip()
+                    if not st.startswith("|"):
+                        continue
+                    cells = [c.strip() for c in st.strip("|").split("|")]
+                    if not cells or cells[0].strip("` ") != meth:
+                        continue
+                    nums = [float(c) for c in cells[1:] if _finite(c)]
+                    checked = True
+                    if nums and max(nums) < 2.0:
+                        out.append(Finding(
+                            "FAIL", "prose-vs-table",
+                            f"{path}, section "
+                            f"'{m.group(0).strip()[:50]}' describes a heavy "
+                            f"tail for `{meth}` but the largest value in that "
+                            f"method's own row is {max(nums):.3g}. Either the "
+                            f"row is built at a different radius than the "
+                            f"prose discusses, or one of the two is stale."))
+            if not checked:
+                nums = [float(x) for x in re.findall(
+                    r"\|\s*([0-9]+\.?[0-9eE+-]*)\s*(?=\|)", body)
+                    if _finite(x)]
+                if nums and max(nums) < 2.0:
+                    out.append(Finding(
+                        "WARN", "prose-vs-table",
+                        f"{path}, section '{m.group(0).strip()[:50]}' describes "
+                        f"a heavy tail but the largest tabulated value is "
+                        f"{max(nums):.3g}"))
     if not out:
         out.append(Finding("OK", "prose-vs-table",
                            "no qualitative claim contradicted by its own table"))
@@ -483,6 +513,53 @@ def check_incomplete_runs(out_root="runs") -> list:
     return out
 
 
+# Signatures of a formatter that failed to find its value, in prose rather
+# than in a table cell.  A "-" inside a table means "not applicable"; a "-"
+# where a number was interpolated into a sentence means the report is asserting
+# something it could not measure.  A confounder section once shipped reading
+# "median ratio -x" directly above the conclusion that the effect was not a
+# sparsity artefact, which is why this check exists.
+PLACEHOLDER_PATTERNS = [
+    (r"(?<![\w)])-x\b", "a dash where a ratio should be (\"-x\")"),
+    (r"- versus -", "a dash on both sides of a comparison"),
+    (r"=\s*-\s*[,.]", "a dash as the value of an equality"),
+    (r"\bof\s+-\s*[x,.]", "a dash as the value of \"of\""),
+    (r"\(-\s*,\s*-\)|\[-\s*,\s*-\]", "a dash-only interval"),
+    (r"\bnan\b|\bNaN\b|\bNone\b", "an unformatted nan/None"),
+]
+
+
+def check_placeholder_values(paths=None) -> list:
+    """Fail on formatter placeholders left in report prose."""
+    import re
+
+    out = []
+    for path in (paths if paths is not None else list(GENERATED) + SCANNED):
+        if not os.path.exists(path):
+            continue
+        with open(path) as fh:
+            lines = fh.readlines()
+        hits = []
+        for i, line in enumerate(lines, 1):
+            stripped = line.strip()
+            # Table rows legitimately carry "-" for not-applicable cells.
+            if stripped.startswith("|") or stripped.startswith("```"):
+                continue
+            for pat, why in PLACEHOLDER_PATTERNS:
+                if re.search(pat, line):
+                    hits.append(f"line {i}: {why} -- {stripped[:90]}")
+        if hits:
+            out.append(Finding(
+                "FAIL", "placeholder-value",
+                f"{path} has {len(hits)} unfilled value(s) in prose, so it "
+                f"states results it could not read from the stored runs. "
+                f"First: {hits[0]}"))
+        else:
+            out.append(Finding("OK", "placeholder-value",
+                               f"{path}: no unfilled values in prose"))
+    return out
+
+
 def check_artifact_provenance(report_dir="reports/artifacts") -> list:
     """Artifacts must record which run each came from."""
     p = os.path.join(report_dir, "artifact_manifest.json")
@@ -518,6 +595,7 @@ def build(out_root="runs", require_final=False, strict=False,
               + check_forbidden_claims()
               + check_final_runs_used(out_root)
               + check_incomplete_runs(out_root)
+              + check_placeholder_values()
               + check_artifact_provenance()
               + (check_stopping_conditions(out_root) if stopping else []))
     fails = [c for c in checks if c.level == "FAIL"]

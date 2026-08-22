@@ -106,6 +106,32 @@ Pose-space units are degrees per unit input norm. The angle itself cannot exceed
 
 The tail ratio is the statistic that reflects this phenomenon and the Spearman coefficient is reported beside it precisely because they disagree: only a small fraction of observations tear, so a rank correlation computed over the whole distribution can be near zero, or of the wrong sign, while the most-degenerate bin's p99 sits orders of magnitude above the least-degenerate one. The binned quantities are the primary evidence.
 
+### Paired comparison on identical examples
+
+The summary tables above bin the two spaces over different numbers of examples: object-space sensitivity is evaluated on the full sample (6,000) and the projected pose on a prefix subset (2,048), because the pose measurement needs a frame per restart and costs far more. The per-example arrays are stored and the pose subset is a prefix of the same sample, so the comparison is redone here on the **intersection** -- identical examples, identical quantile bins, identical bin counts -- and nothing had to be re-run.
+
+| class | channel | n per bin | object p99 near | object p99 far | object tail ratio | pose p99 near | pose p99 far | pose tail ratio | pose / object |
+|---|---|---|---|---|---|---|---|---|---|
+| vehicles | s_yaw | 205 | 111 | 1 | **111.0x** | 899.3 | 1.033 | **870.2x** | 7.8x |
+| vehicles | s_sign | 205 | 186.3 | 1.09 | **170.8x** | 900 | 2.661 | **338.2x** | 2.0x |
+| vehicles | s_joint | 205 | 186.3 | 1.003 | **185.7x** | 900 | 1.022 | **880.8x** | 4.7x |
+| pedestrians | s_yaw | 205 | 30.29 | 28.85 | **1.0x** | 887.7 | 863.8 | **1.0x** | 1.0x |
+| pedestrians | s_sign | 205 | 42.52 | 1.482 | **28.7x** | 900 | 23.6 | **38.1x** | 1.3x |
+| pedestrians | s_joint | 205 | 42.52 | 1.025 | **41.5x** | 900 | 5.45 | **165.1x** | 4.0x |
+
+All quantities at r = 0.2. The bin counts are now equal by construction, so the pose-versus-object gap cannot be attributed to a difference in sample size.
+
+
+And the direct paired event: when the selected pose swings, does the object move with it? A range of "object essentially unmoved" cutoffs is reported rather than one, since the no-op response is 1.0 and any single cutoff would be arbitrary.
+
+| class | pose change | n flips | rate | object < 1.02 | < 1.05 | < 1.10 | < 1.25 |
+|---|---|---|---|---|---|---|---|
+| vehicles | $>90^\circ$ | 10 | 0.49% | 20.0% (2) | 20.0% (2) | 20.0% (2) | 20.0% (2) |
+| vehicles | $>150^\circ$ | 10 | 0.49% | 20.0% (2) | 20.0% (2) | 20.0% (2) | 20.0% (2) |
+| pedestrians | $>90^\circ$ | 57 | 2.78% | 12.3% (7) | 19.3% (11) | 22.8% (13) | 24.6% (14) |
+| pedestrians | $>150^\circ$ | 57 | 2.78% | 12.3% (7) | 19.3% (11) | 22.8% (13) | 24.6% (14) |
+
+**What this does and does not support.** Two things are worth stating against interest. First, the counts at $>90^\circ$ and $>150^\circ$ are identical in both classes: at this radius a pose either barely moves or turns essentially all the way over, which is what a sign-stratum tear looks like and not what a steep continuous response looks like. Second, most flips are **not** invisible in object space -- roughly one flip in five leaves object-space sensitivity at the no-op floor, so the stronger claim that object-space measurement is blind to the tear is not supported. For vehicles the flip count is only 10 of 2,048 at this radius, too few to attach a percentage to; the pedestrian count (57) is what the one-in-five figure rests on. What the paired numbers do support is the weaker and sufficient claim: pose space is the more sensitive detector, with a larger tail ratio in every channel where either space localises at all, so object-space sensitivity alone understates selector instability and should not be used as the only measure.
 ### Relaxed frames: continuity, recovered pose, and rigidity together
 
 A relaxed matrix-valued frame $A$ need not define a stable rigid pose. Reporting its continuity alone would present collapse as stability, so the frame sensitivity, the sensitivity of the rigid pose recovered from it by polar projection, and the rigidity of $A$ itself all appear together.

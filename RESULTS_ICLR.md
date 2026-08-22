@@ -8,11 +8,15 @@ Every number below is read programmatically from a run's stored JSON output; non
 
 |  | Dataset | Question | Scale | Commit |
 |---|---|---|---|---|
-| A1 | Waymo v2.0.1 | population geometry | 347,775 obs / 4,067 tracks / 60 segs | `a3910050` |
-| A2 | Waymo v2.0.1 | degeneracy-conditioned sensitivity | 6,000 obs / 2,574 tracks, 9 methods | `a163b597` |
-| A3 | Waymo v2.0.1 | natural temporal tearing | 3,268 tracks / 315,900 steps | `f1aa6312` |
+| A1 | Waymo v2.0.1 | population geometry (vehicles) | 347,775 obs / 4,067 tracks / 60 segs | `a3910050` |
+| A2 | Waymo v2.0.1 | degeneracy-conditioned sensitivity (vehicles) | 6,000 obs / 2,574 tracks, 9 methods | `a163b597` |
+| A3 | Waymo v2.0.1 | natural temporal tearing (vehicles) | 3,268 tracks / 315,900 steps | `f1aa6312` |
 | A4 | Waymo v2.0.1 | same-object retrieval | 210,269 train / 79,049 test obs | `98832301` |
 | A5 | Waymo v2.0.1 | within-track intervention | 10 objects x 20 occlusion levels | `98832301` |
+| A1p | Waymo v2.0.1 | population geometry (pedestrians) | 72,183 obs / 768 tracks / 49 segs | `b4944e06` |
+| A2p | Waymo v2.0.1 | degeneracy-conditioned sensitivity (pedestrians) | 6,000 obs / 695 tracks, 9 methods | `98832301` |
+| A3p | Waymo v2.0.1 | natural temporal tearing (pedestrians) | 642 tracks / 64,156 steps | `f1aa6312` |
+| A6 | Waymo v2.0.1 | vehicle vs pedestrian, matched | 62,016 matched pairs | `a163b597` |
 | B4 | SPICE 2.0.1 | molecular population geometry | 136,886 conformers / 17,999 molecules | `de84784a` |
 | B1-B3 | SPICE 2.0.1 | energy vs force | 10,000 train / 2,500 test conformers, 9 methods | `98832301` |
 | C | PatchCamelyon | image orientation canonicalization | 40,000 train / 12,000 test patches, 10 methods | `98832301` |
@@ -26,17 +30,19 @@ Datasets are the official releases: Waymo Open Dataset v2.0.1 (modular Parquet, 
 
 2. **Tearing happens on real tracks, it is localised, and the controls hold.** Across 315,900 consecutive-frame steps the hard yaw canonicalizer moves its pose by more than 90 degrees on 10.55% of steps while the median increment is only 2.32 degrees -- sharply bimodal, the signature of a discrete tear rather than drift. Conditioned on the sign statistic: 43.1% near the stratum against 4.95% away -- a localisation factor of **8.7**. Crops are heading-removed, and when the pose flips the median annotated heading change is 0.022 degrees, so this is neither vehicle motion nor annotation noise.
 
-3. **The localisation survives every confounder control.** Object-space sensitivity of the hard selector correlates with inverse eigengap at Spearman 0.867, and this barely moves when point count (0.849), range (0.852) or all covariates together (0.865) are controlled for. Sparsity matters on its own but does not explain the effect.
+3. **Singular-set occupancy and singular-set diagnostic value are distinct empirical properties.** Under an identical sensor, preprocessing and canonicalization pipeline, pedestrians lie substantially closer to the PCA eigengap stratum than vehicles (0.0997% against 0.0193% within 0.02, 5.2x more mass, and the gap survives stratified, matched and residualised controls) and their pose-sensitivity tail is dramatically heavier (p99 899.5 against 4.523 at r = 0.2). They also tear far more on real tracks: 28.36% of consecutive steps exceed 90 degrees [27.60%, 29.18%] against 10.55% [10.14%, 10.95%], with track-clustered intervals. Yet the eigengap still fails to say *where* pedestrian instability occurs: its tail ratio is 1.15x for pedestrians against 82x for vehicles, and the sign channel remains 53x more populated than the eigengap channel for pedestrians. Both classes still localise most strongly through the sign and joint channels (sign risk ratio 2.37 for pedestrians, 8.69 for vehicles). Being nearer a stratum did not make that stratum the useful predictor.
 
-4. **The cost of stability is not a uniform accuracy penalty; it is the loss of exactly the identifying information, in exactly the region where the hard selector would have torn.** On same-object retrieval the relaxed frame `relaxed-sign(t=0.3)` reaches Recall@1 0.3915 away from the singular set but only **0.1216** near it. Coordinate group averaging -- perfectly invariant and perfectly stable -- reaches 0.0868 against 0.5369 for no treatment at all.
+4. **The localisation survives every confounder control.** Object-space sensitivity of the hard selector correlates with inverse eigengap at Spearman 0.867, and this barely moves when point count (0.849), range (0.852) or all covariates together (0.865) are controlled for. Sparsity matters on its own but does not explain the effect.
 
-5. **A published-style null result is explained by its population, not by the absence of the phenomenon.** MD17-aspirin contains **no** conformer within 0.2 of the PCA singular set (its minimum $s_{PCA}$ is 0.234), while a broad molecular dataset carries 1.329% below 0.02 and 8.16% below 0.1.
+5. **The cost of stability is not a uniform accuracy penalty; it is the loss of exactly the identifying information, in exactly the region where the hard selector would have torn.** On same-object retrieval the relaxed frame `relaxed-sign(t=0.3)` reaches Recall@1 0.3915 away from the singular set but only **0.1216** near it. Coordinate group averaging -- perfectly invariant and perfectly stable -- reaches 0.0868 against 0.5369 for no treatment at all.
 
-6. **Differentiating through a canonicalizer exposes instability that the scalar energy hides, and the controls attribute it.** Methods that never canonicalize have no canonicalization singular set to be near, and their force sensitivity shows essentially no relationship to $s_{PCA}$ (Spearman -0.001-0.024); every canonicalization-based method is markedly higher (0.093-0.120). Force-sensitivity tails separate the same way, and the canonicalizer's own local Jacobian is measured alongside so the blow-up is attributed rather than merely correlated.
+6. **A published-style null result is explained by its population, not by the absence of the phenomenon.** MD17-aspirin contains **no** conformer within 0.2 of the PCA singular set (its minimum $s_{PCA}$ is 0.234), while a broad molecular dataset carries 1.329% below 0.02 and 8.16% below 0.1.
 
-7. **Whether a representation discontinuity reaches the prediction tracks whether the canonicalizer amplifies the perturbation.** On histopathology patches, exact C4 canonicalization does not amplify the perturbation at all (rep. sensitivity p95 1.00) and its discontinuity is largely absorbed by the network ($\rho$(rep,pred) = 0.047); the continuous orientation canonicalizer amplifies by an order of magnitude (11.77) and propagates markedly more (0.377).
+7. **Differentiating through a canonicalizer exposes instability that the scalar energy hides, and the controls attribute it.** Methods that never canonicalize have no canonicalization singular set to be near, and their force sensitivity shows essentially no relationship to $s_{PCA}$ (Spearman -0.001-0.024); every canonicalization-based method is markedly higher (0.093-0.120). Force-sensitivity tails separate the same way, and the canonicalizer's own local Jacobian is measured alongside so the blow-up is attributed rather than merely correlated.
 
-8. **The topology is the same across domains; the population is not.** Real jets sit essentially *always* near their permutation tie set ($P(\Delta<10^{-3})$ = 78.3%, median 0.0002859), because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum. Same obstruction, opposite amount of probability mass near it -- which is exactly the distinction between what topology predicts and what the data distribution decides.
+8. **Whether a representation discontinuity reaches the prediction tracks whether the canonicalizer amplifies the perturbation.** On histopathology patches, exact C4 canonicalization does not amplify the perturbation at all (rep. sensitivity p95 1.00) and its discontinuity is largely absorbed by the network ($\rho$(rep,pred) = 0.047); the continuous orientation canonicalizer amplifies by an order of magnitude (11.77) and propagates markedly more (0.377).
+
+9. **The obstruction-population distinction recurs across different group actions.** Real jets sit essentially *always* near their permutation tie set ($P(\Delta<10^{-3})$ = 78.3%, median 0.0002859), because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum. The domains here use different groups and different actions -- $SO(2)$ on LiDAR yaw, $SO(3)$ via a PCA frame on molecules, $C_4$ on image grids, $S_n$ on particle sets -- so no claim is made that they share a topology. What recurs is the *pattern*: in each case a continuous equivariant selector is obstructed on some stratum, and how much that obstruction costs is decided by how much probability mass the data place near it, which is a property of the dataset rather than of the group.
 
 ---
 
@@ -68,33 +74,35 @@ The sign statistic is the nearer of the two channels for **74.0%** of observatio
 
 ## A2 — Sensitivity localisation
 
+Object-space sensitivity at **r = 0.2** (of 0.05, 0.2, 0.8 evaluated).
+
 | method | family | $S$ p50 | p95 | p99 | $\rho(S,1/s_{yaw})$ | $\rho(S,1/s_{sign})$ | $\sigma_{min}$ p05 | evals |
 |---|---|---|---|---|---|---|---|---|
-| no-canon | none | 0.9998 | 1 | 1 | 0.011 | -0.007 | n/a | 1 |
-| yaw-hard-pca | hard | 1.001 | 1.03 | 1.17 | 0.867 | -0.193 | 1 | 1 |
-| yaw-relaxed-eigengap(t=0.05) | relaxed | 1.001 | 1.03 | 1.142 | 0.845 | -0.202 | 1 | 1 |
-| yaw-relaxed-sign(t=0.05) | relaxed | 1.001 | 2.305 | 5.71 | 0.644 | -0.196 | 0 | 1 |
-| yaw-relaxed-sign(t=0.2) | relaxed | 1 | 1.352 | 2.008 | 0.395 | -0.506 | 0 | 1 |
-| yaw-relaxed-joint(t=0.1) | relaxed | 1.001 | 2.126 | 3.15 | 0.474 | -0.261 | 0 | 1 |
-| finite-frame(K=4) | finite | 0.9882 | 0.9887 | 0.9891 | -0.010 | 0.016 | n/a | 4 |
-| boltzmann(eps=0.05) | probabilistic | 1.014 | 1.1 | 1.272 | -0.255 | 0.255 | n/a | 36 |
-| boltzmann(eps=0.5) | probabilistic | 0.9264 | 0.966 | 0.987 | 0.234 | -0.456 | n/a | 36 |
-| group-average(K=36) | averaging | 0.6115 | 0.6322 | 0.6415 | 0.010 | 0.023 | n/a | 36 |
+| no-canon | none | 0.9998 | 1 | 1 | -0.020 | 0.010 | n/a | 1 |
+| yaw-hard-pca | hard | 1.001 | 1.032 | 1.23 | 0.860 | -0.180 | 1 | 1 |
+| yaw-relaxed-eigengap(t=0.05) | relaxed | 1.001 | 1.029 | 1.202 | 0.847 | -0.192 | 1 | 1 |
+| yaw-relaxed-sign(t=0.05) | relaxed | 1.001 | 2.33 | 5.738 | 0.639 | -0.175 | 0 | 1 |
+| yaw-relaxed-sign(t=0.2) | relaxed | 1 | 1.386 | 2.09 | 0.387 | -0.503 | 0 | 1 |
+| yaw-relaxed-joint(t=0.1) | relaxed | 1.001 | 2.088 | 3.11 | 0.475 | -0.251 | 0 | 1 |
+| finite-frame(K=4) | finite | 0.9882 | 0.9888 | 21.99 | 0.013 | 0.009 | n/a | 4 |
+| boltzmann(eps=0.05) | probabilistic | 1.013 | 1.096 | 1.312 | -0.250 | 0.246 | n/a | 36 |
+| boltzmann(eps=0.5) | probabilistic | 0.9267 | 0.9656 | 0.9862 | 0.230 | -0.455 | n/a | 36 |
+| group-average(K=36) | averaging | 0.6117 | 0.6318 | 0.6417 | -0.000 | 0.011 | n/a | 36 |
 
 **Power law over documented ranges.** A single global fit is the wrong model: the blow-up is confined to small $s$, so a full-range fit both understates the exponent and fits badly. Each range carries its $R^2$ **and its $n$** — a good $R^2$ from a handful of points is not a tight estimate, and the exponent is not forced to equal one.
 
 | range | slope | CI95 | $R^2$ | n |
 |---|---|---|---|---|
-| full | -0.087 | [-0.11, -0.06] | 0.089 | 6000 |
-| s<0.3 | -0.323 | [-0.39, -0.25] | 0.191 | 336 |
-| s<0.1 | -0.697 | [-0.80, -0.52] | 0.850 | 33 |
-| s<0.05 | -0.835 | [-0.96, -0.28] | 0.839 | 13 |
+| full | -0.127 | [-0.17, -0.09] | 0.031 | 6000 |
+| s<0.3 | -0.447 | [-0.59, -0.31] | 0.102 | 336 |
+| s<0.1 | -0.575 | [-0.80, -0.04] | 0.137 | 33 |
+| s<0.05 | -0.877 | [-1.13, -0.65] | 0.862 | 13 |
 
 
 Restart convergence: `converged`.
 
 
-Note `finite-frame(K=4)`: flat at p50/p95 but a heavy p99 tail — the discrete selection tear reappears in the *composition* of the frame when the top-K set changes membership.
+Note `finite-frame(K=4)`: flat at p50 (0.9882) and p95 (0.9888) but a heavy p99 tail (21.99) at r = 0.2 -- the discrete selection tear reappears in the *composition* of the frame when the top-K set changes membership. The tail is radius-dependent, which is why the radius is named: r=0.05 p99 0.9891; r=0.2 p99 21.99; r=0.8 p99 6.76. At the smallest radius the perturbation is too small to change the top-K set at all, so the row looks flat.
 
 ---
 
@@ -283,8 +291,8 @@ Dataset, sensor, crop construction, degeneracy definitions and canonicalizer are
 
 | class | population obs | population tracks | temporal tracks | temporal steps | sensitivity obs |
 |---|---|---|---|---|---|
-| vehicles | 347,775 | 4,067 | 3268 | 315,900 | 6000 |
-| pedestrians | 72,183 | 768 | 642 | 64,156 | 6000 |
+| vehicles | 347,775 | 4,067 | 3,268 | 315,900 | 6,000 |
+| pedestrians | 72,183 | 768 | 642 | 64,156 | 6,000 |
 
 ### Population mass near each singular channel
 
@@ -317,15 +325,15 @@ A track is the unit here: this asks how close a given object ever comes to the s
 
 ### Confounder controls
 
-Pedestrians carry far fewer points than vehicles, so the class difference has to survive controls before any claim about object geometry. Three independent controls are reported, and they agree.
+Pedestrians carry far fewer points than vehicles, so the class difference has to survive controls before any claim about object geometry. Three independent controls are reported below.
 
-1. **Stratified** by joint point-count and sensor-range strata: pedestrians closer in 9 of 9 strata, median ratio -x.
-2. **Matched** cohort of 62,016 pairs at - versus - median points and - versus - m median range: median $s_{yaw}$ - versus -, and a ratio below 0.05 of -x.
-3. **Residualised**: Spearman(class, $s_{yaw}$) = -, and - after removing point count and sensor range in rank space -- essentially unchanged.
+1. **Stratified** by joint point-count and sensor-range strata: pedestrians closer in 9 of 9 strata, median ratio 5.27x.
+2. **Matched** cohort of 62,016 pairs at 34 versus 34 median points and 40.97 versus 40.98 m median sensor range: median $s_{yaw}$ 0.7490 versus 0.5104, and $P(s_{yaw} < 0.05)$ of 0.135% versus 0.611% (4.51x).
+3. **Residualised**: Spearman(class, $s_{yaw}$) = -0.357 [-0.374, -0.336] (cluster bootstrap over 4,835 tracks, n = 419,958), and -0.355 after removing point count and sensor range in rank space -- essentially unchanged. A negative value means the pedestrian class sits *closer* to the stratum.
 
 A parametric interaction model is reported alongside ($R^2$ = 0.648, n = 419,958), with the class interaction coefficient 1.107. The binned tables above remain the primary evidence; the model is a summary and is not the basis of any claim.
 
-The class effect is therefore not a sparsity artefact.
+All three controls agree, so the class effect is not a sparsity artefact.
 
 ### Temporal pose tearing, both classes
 
@@ -404,6 +412,32 @@ Pose-space units are degrees per unit input norm. The angle itself cannot exceed
 
 The tail ratio is the statistic that reflects this phenomenon and the Spearman coefficient is reported beside it precisely because they disagree: only a small fraction of observations tear, so a rank correlation computed over the whole distribution can be near zero, or of the wrong sign, while the most-degenerate bin's p99 sits orders of magnitude above the least-degenerate one. The binned quantities are the primary evidence.
 
+### Paired comparison on identical examples
+
+The summary tables above bin the two spaces over different numbers of examples: object-space sensitivity is evaluated on the full sample (6,000) and the projected pose on a prefix subset (2,048), because the pose measurement needs a frame per restart and costs far more. The per-example arrays are stored and the pose subset is a prefix of the same sample, so the comparison is redone here on the **intersection** -- identical examples, identical quantile bins, identical bin counts -- and nothing had to be re-run.
+
+| class | channel | n per bin | object p99 near | object p99 far | object tail ratio | pose p99 near | pose p99 far | pose tail ratio | pose / object |
+|---|---|---|---|---|---|---|---|---|---|
+| vehicles | s_yaw | 205 | 111 | 1 | **111.0x** | 899.3 | 1.033 | **870.2x** | 7.8x |
+| vehicles | s_sign | 205 | 186.3 | 1.09 | **170.8x** | 900 | 2.661 | **338.2x** | 2.0x |
+| vehicles | s_joint | 205 | 186.3 | 1.003 | **185.7x** | 900 | 1.022 | **880.8x** | 4.7x |
+| pedestrians | s_yaw | 205 | 30.29 | 28.85 | **1.0x** | 887.7 | 863.8 | **1.0x** | 1.0x |
+| pedestrians | s_sign | 205 | 42.52 | 1.482 | **28.7x** | 900 | 23.6 | **38.1x** | 1.3x |
+| pedestrians | s_joint | 205 | 42.52 | 1.025 | **41.5x** | 900 | 5.45 | **165.1x** | 4.0x |
+
+All quantities at r = 0.2. The bin counts are now equal by construction, so the pose-versus-object gap cannot be attributed to a difference in sample size.
+
+
+And the direct paired event: when the selected pose swings, does the object move with it? A range of "object essentially unmoved" cutoffs is reported rather than one, since the no-op response is 1.0 and any single cutoff would be arbitrary.
+
+| class | pose change | n flips | rate | object < 1.02 | < 1.05 | < 1.10 | < 1.25 |
+|---|---|---|---|---|---|---|---|
+| vehicles | $>90^\circ$ | 10 | 0.49% | 20.0% (2) | 20.0% (2) | 20.0% (2) | 20.0% (2) |
+| vehicles | $>150^\circ$ | 10 | 0.49% | 20.0% (2) | 20.0% (2) | 20.0% (2) | 20.0% (2) |
+| pedestrians | $>90^\circ$ | 57 | 2.78% | 12.3% (7) | 19.3% (11) | 22.8% (13) | 24.6% (14) |
+| pedestrians | $>150^\circ$ | 57 | 2.78% | 12.3% (7) | 19.3% (11) | 22.8% (13) | 24.6% (14) |
+
+**What this does and does not support.** Two things are worth stating against interest. First, the counts at $>90^\circ$ and $>150^\circ$ are identical in both classes: at this radius a pose either barely moves or turns essentially all the way over, which is what a sign-stratum tear looks like and not what a steep continuous response looks like. Second, most flips are **not** invisible in object space -- roughly one flip in five leaves object-space sensitivity at the no-op floor, so the stronger claim that object-space measurement is blind to the tear is not supported. For vehicles the flip count is only 10 of 2,048 at this radius, too few to attach a percentage to; the pedestrian count (57) is what the one-in-five figure rests on. What the paired numbers do support is the weaker and sufficient claim: pose space is the more sensitive detector, with a larger tail ratio in every channel where either space localises at all, so object-space sensitivity alone understates selector instability and should not be used as the only measure.
 ### Relaxed frames: continuity, recovered pose, and rigidity together
 
 A relaxed matrix-valued frame $A$ need not define a stable rigid pose. Reporting its continuity alone would present collapse as stability, so the frame sensitivity, the sensitivity of the rigid pose recovered from it by polar projection, and the rigidity of $A$ itself all appear together.
@@ -494,9 +528,13 @@ Seeds present: [0, 1, 2]. Differences are formed **within** each seed and then s
 
 
 **1. Which singular stratum matters is an empirical question about the data, not
-a given.** In every real domain measured, the *accessible* degeneracy is the
-secondary channel rather than the classical repeated-eigenvalue one: the
-180-degree sign stratum for LiDAR, $s_{23}$ rather than $s_{12}$ for molecules.
+a given.** In both real-data domains that canonicalize via a PCA frame -- LiDAR
+yaw and molecular $SO(3)$ -- the *accessible* degeneracy is the secondary
+channel rather than the classical repeated-eigenvalue one: the 180-degree sign
+stratum for LiDAR, $s_{23}$ rather than $s_{12}$ for molecules. The image and
+jet domains use different constructions (a $C_4$ score argmax and a $p_T$ sort)
+whose candidate channels are not eigenvalue collisions at all, so they are not
+evidence for or against this particular statement.
 Conditioning only on the textbook degeneracy would have produced a spurious null
 twice over.
 
@@ -533,7 +571,7 @@ same perturbations at the same radius, the hard selector's tail ratio on the
 Waymo sign channel is 121x in object space against 338x in pose space, and on
 the joint channel 141x against 881x. Over the whole distribution the object-space
 p99 is 1.23 -- barely above the no-op floor of 1.0 -- while poses in the same run
-flip by up to 180 degrees. Pose sensitivity saturates at $180^\circ/r$, so where
+flip by up to 180 degrees. Pose sensitivity saturates at $180^{\circ}/r$, so where
 curves sit on that ceiling the differences are censored rather than small; the
 figure marks it.
 

@@ -102,18 +102,38 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
     L.append("## What was run\n")
     rows = []
     spec = [
-        ("A1", "waymo_population", "Waymo v2.0.1", "population geometry",
+        ("A1", "waymo_population", "Waymo v2.0.1",
+         "population geometry (vehicles)",
          lambda r: f"{r['data']['n_observations_scored']:,} obs / "
                    f"{r['data']['n_tracks']:,} tracks / {r['data']['n_logs_scored']} segs"),
-        ("A2", "waymo_sensitivity", "Waymo v2.0.1", "degeneracy-conditioned sensitivity",
+        ("A2", "waymo_sensitivity", "Waymo v2.0.1",
+         "degeneracy-conditioned sensitivity (vehicles)",
          lambda r: f"{r['data']['n_observations']:,} obs / "
                    f"{r['data']['n_tracks']:,} tracks, 9 methods"),
-        ("A3", "waymo_temporal", "Waymo v2.0.1", "natural temporal tearing",
+        ("A3", "waymo_temporal", "Waymo v2.0.1",
+         "natural temporal tearing (vehicles)",
          lambda r: f"{r['data']['n_tracks']:,} tracks / {r['data']['n_steps']:,} steps"),
         ("A4", "waymo_retrieval", "Waymo v2.0.1", "same-object retrieval",
          lambda r: f"{r['data']['n_train_obs']:,} train / {r['data']['n_test_obs']:,} test obs"),
         ("A5", "waymo_intervention", "Waymo v2.0.1", "within-track intervention",
          lambda r: f"{r['data']['n_objects']} objects x {len(r['data']['alphas'])} occlusion levels"),
+        ("A1p", "waymo_population_pedestrian", "Waymo v2.0.1",
+         "population geometry (pedestrians)",
+         lambda r: f"{r['data']['n_observations_scored']:,} obs / "
+                   f"{r['data']['n_tracks']:,} tracks / "
+                   f"{r['data']['n_logs_scored']} segs"),
+        ("A2p", "waymo_sensitivity_pedestrian", "Waymo v2.0.1",
+         "degeneracy-conditioned sensitivity (pedestrians)",
+         lambda r: f"{r['data']['n_observations']:,} obs / "
+                   f"{r['data']['n_tracks']:,} tracks, 9 methods"),
+        ("A3p", "waymo_temporal_pedestrian", "Waymo v2.0.1",
+         "natural temporal tearing (pedestrians)",
+         lambda r: f"{r['data']['n_tracks']:,} tracks / "
+                   f"{r['data']['n_steps']:,} steps"),
+        ("A6", "waymo_class_comparison", "Waymo v2.0.1",
+         "vehicle vs pedestrian, matched",
+         lambda r: f"{r['confounder_controls']['matched']['n_pairs']:,} "
+                   f"matched pairs"),
         ("B4", "spice_population", "SPICE 2.0.1", "molecular population geometry",
          lambda r: f"{r['n_conformers']:,} conformers / {r['n_molecules']:,} molecules"),
         ("B1-B3", "spice_energy_force", "SPICE 2.0.1", "energy vs force",
@@ -269,19 +289,27 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
                 f"({g(cont['representation_sensitivity']['p95'])}) and propagates "
                 f"markedly more "
                 f"({f(cont['masking']['spearman(rep_sens, pred_sens)']['spearman'])}).")
+    ped = _SEC.pedestrian_headline(out_root)
+    if ped:
+        bullets.insert(min(2, len(bullets)), ped)
     if D and A1:
         deg = D.get("degeneracy", {})
         s = _sw(deg.get("gap_threshold_sweep"), 1e-3).get("fraction_below")
         bullets.append(
-            f"**The topology is the same across domains; the population is not.** "
-            f"Real jets sit essentially *always* near their permutation tie set "
-            f"($P(\\Delta<10^{{-3}})$ = {pc(s, 1)}, median "
-            f"{g(deg.get('gap_median'))}), because adjacent low-$p_T$ particles "
-            f"have nearly identical $p_T$. Waymo vehicles almost never approach "
-            f"their eigengap stratum. Same obstruction, opposite amount of "
-            f"probability mass near it -- which is exactly the distinction "
-            f"between what topology predicts and what the data distribution "
-            f"decides.")
+            f"**The obstruction-population distinction recurs across "
+            f"different group actions.** Real jets sit essentially *always* "
+            f"near their permutation tie set ($P(\\Delta<10^{{-3}})$ = "
+            f"{pc(s, 1)}, median {g(deg.get('gap_median'))}), because adjacent "
+            f"low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles "
+            f"almost never approach their eigengap stratum. The domains here "
+            f"use different groups and different actions -- $SO(2)$ on LiDAR "
+            f"yaw, $SO(3)$ via a PCA frame on molecules, $C_4$ on image grids, "
+            f"$S_n$ on particle sets -- so no claim is made that they share a "
+            f"topology. What recurs is the *pattern*: in each case a "
+            f"continuous equivariant selector is obstructed on some stratum, "
+            f"and how much that obstruction costs is decided by how much "
+            f"probability mass the data place near it, which is a property of "
+            f"the dataset rather than of the group.")
     L.append("\n".join(f"{i+1}. {b}\n" for i, b in enumerate(bullets)))
 
     # =============================================== per-experiment sections
@@ -319,11 +347,14 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
     L.append("---\n\n## A2 — Sensitivity localisation\n")
     if A2:
         ms = A2.get("methods", {})
-        rk = None
-        for v in ms.values():
-            rk = next((k for k in v if k.startswith("r=")), None)
-            if rk:
-                break
+        # Name the radius and use ONE consistently.  Taking whichever "r="
+        # key came first picked the SMALLEST radius, which made the table
+        # contradict its own prose: finite-frame(K=4) has p99 0.9891 at
+        # r=0.05 and 21.99 at r=0.2, so a table built at the smallest radius
+        # showed a flat row directly under a sentence about its heavy tail.
+        radii = sorted({k for v in ms.values() for k in v
+                        if k.startswith("r=")}, key=lambda k: float(k[2:]))
+        rk = radii[len(radii) // 2] if radii else None
         rows = []
         for k, v in ms.items():
             if k.startswith("_") or rk not in v:
@@ -336,6 +367,9 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
                 f"{f(m['channels']['s_yaw']['spearman_with_inv_s']['spearman'])} | "
                 f"{f(m['channels']['s_sign']['spearman_with_inv_s']['spearman'])} | "
                 f"{g(rig.get('p05'))} | {v.get('n_group_evals', 1)} |")
+        L.append(f"Object-space sensitivity at **{rk.replace('r=', 'r = ')}**"
+                 + (f" (of {', '.join(x.replace('r=', '') for x in radii)} "
+                    f"evaluated)" if len(radii) > 1 else "") + ".\n")
         L.append(_tbl(["method", "family", "$S$ p50", "p95", "p99",
                        "$\\rho(S,1/s_{yaw})$", "$\\rho(S,1/s_{sign})$",
                        "$\\sigma_{min}$ p05", "evals"], rows))
@@ -357,9 +391,21 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
                      + _tbl(["range", "slope", "CI95", "$R^2$", "n"], prow) + "\n")
         conv = ms.get("_restart_convergence", {})
         L.append(f"\nRestart convergence: `{conv.get('verdict','n/a')}`.\n")
-        L.append("\nNote `finite-frame(K=4)`: flat at p50/p95 but a heavy p99 "
-                 "tail — the discrete selection tear reappears in the *composition* "
-                 "of the frame when the top-K set changes membership.\n")
+        ff = ms.get("finite-frame(K=4)", {})
+        if rk and rk in ff:
+            sweep = "; ".join(
+                f"{x.replace('r=', 'r=')} p99 {g(ff[x]['p99'])}"
+                for x in radii if x in ff)
+            L.append(
+                f"\nNote `finite-frame(K=4)`: flat at p50 "
+                f"({g(ff[rk]['median'])}) and p95 ({g(ff[rk]['p95'])}) but a "
+                f"heavy p99 tail ({g(ff[rk]['p99'])}) at {rk.replace('r=', 'r = ')}"
+                f" -- the discrete selection tear reappears in the "
+                f"*composition* of the frame when the top-K set changes "
+                f"membership. The tail is radius-dependent, which is why the "
+                f"radius is named: {sweep}. At the smallest radius the "
+                f"perturbation is too small to change the top-K set at all, so "
+                f"the row looks flat.\n")
     else:
         L.append("*Not run.*\n")
 
@@ -678,9 +724,13 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
     L.append("---\n\n## Cross-cutting conclusions\n")
     L.append("""
 **1. Which singular stratum matters is an empirical question about the data, not
-a given.** In every real domain measured, the *accessible* degeneracy is the
-secondary channel rather than the classical repeated-eigenvalue one: the
-180-degree sign stratum for LiDAR, $s_{23}$ rather than $s_{12}$ for molecules.
+a given.** In both real-data domains that canonicalize via a PCA frame -- LiDAR
+yaw and molecular $SO(3)$ -- the *accessible* degeneracy is the secondary
+channel rather than the classical repeated-eigenvalue one: the 180-degree sign
+stratum for LiDAR, $s_{23}$ rather than $s_{12}$ for molecules. The image and
+jet domains use different constructions (a $C_4$ score argmax and a $p_T$ sort)
+whose candidate channels are not eigenvalue collisions at all, so they are not
+evidence for or against this particular statement.
 Conditioning only on the textbook degeneracy would have produced a spurious null
 twice over.
 
@@ -717,7 +767,7 @@ same perturbations at the same radius, the hard selector's tail ratio on the
 Waymo sign channel is 121x in object space against 338x in pose space, and on
 the joint channel 141x against 881x. Over the whole distribution the object-space
 p99 is 1.23 -- barely above the no-op floor of 1.0 -- while poses in the same run
-flip by up to 180 degrees. Pose sensitivity saturates at $180^\circ/r$, so where
+flip by up to 180 degrees. Pose sensitivity saturates at $180^{\\circ}/r$, so where
 curves sit on that ceiling the differences are censored rather than small; the
 figure marks it.
 
