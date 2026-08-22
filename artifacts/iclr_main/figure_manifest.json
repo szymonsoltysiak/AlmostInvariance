@@ -11,8 +11,10 @@
     ]
   },
   "sources": {
+    "waymo_population": "runs/waymo-population-vehicle-20260822-134146",
     "waymo_population_pedestrian": "runs/waymo-population-pedestrian-20260822-131617",
     "waymo_sensitivity": "runs/waymo-sensitivity-vehicle-20260822-132122",
+    "waymo_temporal": "runs/waymo-temporal-vehicle-20260822-132635",
     "waymo_temporal_pedestrian": "runs/waymo-temporal-pedestrian-20260822-132603",
     "waymo_class_comparison": "runs/waymo-class-comparison-20260822-132122",
     "waymo_retrieval": "runs/waymo-retrieval-20260822-093331",

@@ -10,9 +10,9 @@ from a score chosen after the fact. Mass is the fraction of observations with th
 
 | domain | group / action | candidate channel | population near it | status | observed pathology |
 |---|---|---|---|---|---|
-| Waymo vehicles | yaw rotation SO(2) | eigenvalue collision | 0.100% | minor | - |
-| Waymo vehicles | yaw rotation SO(2) | orientation/sign ambiguity | 5.277% | **active** | temporal pose tearing on 28.4% of steps; localised to s_joint (2.4x near vs far) |
-| Waymo vehicles | yaw rotation SO(2) | either (joint) | 5.374% | minor | - |
+| Waymo vehicles | yaw rotation SO(2) | eigenvalue collision | 0.019% | minor | - |
+| Waymo vehicles | yaw rotation SO(2) | orientation/sign ambiguity | 2.680% | **active** | temporal pose tearing on 10.5% of steps; localised to s_joint (9.1x near vs far) |
+| Waymo vehicles | yaw rotation SO(2) | either (joint) | 2.699% | minor | - |
 | Waymo pedestrians | yaw rotation SO(2) | eigenvalue collision | 0.100% | minor | - |
 | Waymo pedestrians | yaw rotation SO(2) | orientation/sign ambiguity | 5.277% | **active** | temporal pose tearing on 28.4% of steps; localised to s_joint (2.4x near vs far) |
 | Waymo pedestrians | yaw rotation SO(2) | either (joint) | 5.374% | minor | - |
@@ -28,9 +28,9 @@ from a score chosen after the fact. Mass is the fraction of observations with th
 
 **Waymo vehicles** — canonicalizer: leading horizontal PCA axis + third-moment sign rule
 
-* `eigenvalue collision` — lambda_1 = lambda_2: the leading horizontal axis is undefined. Mass: 0.100%
-* `orientation/sign ambiguity` — an eigenvector has no sign; the third-moment tie-break vanishes. Mass: 5.277% **(active)**
-* `either (joint)` — distance to whichever of the two is nearer; DERIVED from the two above, so it cannot be the active channel itself. Mass: 5.374%
+* `eigenvalue collision` — lambda_1 = lambda_2: the leading horizontal axis is undefined. Mass: 0.019%
+* `orientation/sign ambiguity` — an eigenvector has no sign; the third-moment tie-break vanishes. Mass: 2.680% **(active)**
+* `either (joint)` — distance to whichever of the two is nearer; DERIVED from the two above, so it cannot be the active channel itself. Mass: 2.699%
 
 **Waymo pedestrians** — canonicalizer: leading horizontal PCA axis + third-moment sign rule
 

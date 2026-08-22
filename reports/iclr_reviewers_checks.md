@@ -2,17 +2,20 @@
 
 ## Objection 1: "the tears are just sparse point clouds"
 
+* Sparsity does matter on its own: Spearman(increment, 1/points) = 0.340. But the degeneracy effect does not weaken when point count is controlled for -- raw 0.071 versus pooled within-strata 0.101.
 * Object-space localisation survives every control: raw 0.867, within point-count strata 0.849, within range strata 0.852, partial on all covariates 0.865.
 * The class comparison is matched: 62,016 pairs at equal median point count and range still give a ratio of 4.51x.
 
 ## Objection 2: "the object actually rotated"
 
+* **vehicles**: crops are heading-removed by construction. When the canonical pose moves more than 90 degrees the median annotated heading change is 0.022 degrees; Spearman(canonical increment, annotated heading increment) = 0.043.
 * **pedestrians**: crops are heading-removed by construction. When the canonical pose moves more than 90 degrees the median annotated heading change is 0.181 degrees; Spearman(canonical increment, annotated heading increment) = -0.006.
 
 ## Objection 3: "these are steep continuous transitions, not tears"
 
 Classification is three-way and events are never forced into jump-or-smooth; a genuinely ambiguous refinement trend is reported as unresolved.
 
+* **vehicles**: {'smooth': 12, 'jump': 38} over 50 events (by origin: {'top': {'smooth': 5, 'jump': 20}, 'random>90': {'smooth': 7, 'jump': 18}}), resolutions [16, 32, 64, 128, 256, 512].
 * **pedestrians**: {'smooth': 10, 'jump': 40} over 50 events (by origin: {'top': {'smooth': 1, 'jump': 24}, 'random>90': {'smooth': 9, 'jump': 16}}), resolutions [16, 32, 64, 128, 256, 512].
 
 A substantial minority *are* smooth, and the randomly-sampled events are smooth more often than the extreme ones. Both are reported.
