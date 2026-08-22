@@ -369,6 +369,92 @@ def check_final_runs_used(out_root="runs") -> list:
     return out
 
 
+# The conditions §28 gives for the experimental work being complete.  Encoded
+# so "are we done?" is a command rather than a judgement call.
+STOPPING_CONDITIONS = [
+    ("main-paper trained results use seeds 0,1,2",
+     [("waymo-retrieval-*", "waymo_retrieval.json", (0, 1, 2)),
+      ("spice-energy-force-*", "spice_energy_force.json", (0, 1, 2))]),
+    ("all final runs come from a clean commit", "clean"),
+    ("Waymo A3 has track-clustered uncertainty",
+     [("waymo-temporal-vehicle-*", "waymo_temporal.json", None)]),
+    ("pose-space sensitivity is reported",
+     [("waymo-sensitivity-vehicle-*", "waymo_sensitivity.json", None)]),
+    ("pedestrian vs vehicle population geometry is known",
+     [("waymo-class-comparison-*", "waymo_class_comparison.json", None)]),
+    ("at least one pedestrian temporal analysis is complete",
+     [("waymo-temporal-pedestrian-*", "waymo_temporal.json", None)]),
+    ("major tears have undergone refinement testing", "refinement"),
+    ("retrieval results are localised by singular channel", "channels"),
+    ("molecular sensitivity is linked to canonicalizer sensitivity", "attrib"),
+    ("all final tables trace programmatically to raw results", "reports"),
+    ("null and negative results remain documented", "nulls"),
+]
+
+
+def check_stopping_conditions(out_root="runs") -> list:
+    """Report which §28 completion conditions are met (informational)."""
+    out = []
+
+    def seeds_for(pat, fname):
+        got = set()
+        for d in glob.glob(os.path.join(out_root, pat)):
+            if not os.path.exists(os.path.join(d, fname)):
+                continue
+            m = _man(d)
+            if m.get("final") and m.get("seed") is not None:
+                got.add(int(m["seed"]))
+        return got
+
+    for name, spec in STOPPING_CONDITIONS:
+        ok, detail = False, ""
+        if isinstance(spec, list):
+            oks = []
+            for pat, fname, want in spec:
+                got = seeds_for(pat, fname)
+                oks.append(got >= set(want) if want else bool(got))
+                detail += f" {pat.split('-*')[0]}:{sorted(got)}"
+            ok = all(oks)
+        elif spec == "clean":
+            runs = latest_runs(out_root)
+            bad = [k for k, v in runs.items() if _man(v["dir"]).get("git", {}).get("dirty")]
+            ok, detail = not bad, (f" dirty: {bad}" if bad else "")
+        elif spec == "refinement":
+            for pat in ("waymo-temporal-vehicle-*", "waymo-temporal-pedestrian-*"):
+                for d in sorted(glob.glob(os.path.join(out_root, pat))):
+                    p = os.path.join(d, "waymo_temporal.json")
+                    if os.path.exists(p):
+                        rs = _load(p).get("refinement_summary", {})
+                        if rs.get("n_tested", 0) >= 25:
+                            ok = True
+                            detail = f" n_tested={rs['n_tested']}"
+        elif spec == "channels":
+            for d in sorted(glob.glob(os.path.join(out_root, "waymo-retrieval-*"))):
+                p = os.path.join(d, "waymo_retrieval.json")
+                if os.path.exists(p):
+                    ms = _load(p).get("methods", {})
+                    if any("channel_decomposition" in v for v in ms.values()
+                           if isinstance(v, dict)):
+                        ok = True
+        elif spec == "attrib":
+            for d in sorted(glob.glob(os.path.join(out_root,
+                                                   "spice-energy-force-*"))):
+                p = os.path.join(d, "spice_energy_force.json")
+                if os.path.exists(p):
+                    ms = _load(p).get("methods", {})
+                    if any("canon_sensitivity_vs_force_sensitivity" in v
+                           for v in ms.values() if isinstance(v, dict)):
+                        ok = True
+        elif spec == "reports":
+            ok = all(os.path.exists(p) for p in list(GENERATED) + SCANNED)
+        elif spec == "nulls":
+            p = "reports/iclr_final_experiments.md"
+            ok = os.path.exists(p) and "Null and negative results" in open(p).read()
+        out.append(Finding("OK" if ok else "WARN", "stopping-condition",
+                           f"[{'x' if ok else ' '}] {name}{detail}"))
+    return out
+
+
 def check_artifact_provenance(report_dir="reports/artifacts") -> list:
     """Artifacts must record which run each came from."""
     p = os.path.join(report_dir, "artifact_manifest.json")
@@ -393,7 +479,8 @@ def check_artifact_provenance(report_dir="reports/artifacts") -> list:
 
 # --------------------------------------------------------------------------
 
-def build(out_root="runs", require_final=False, strict=False) -> dict:
+def build(out_root="runs", require_final=False, strict=False,
+          stopping=False) -> dict:
     checks = (check_reports_current(out_root)
               + check_runs_clean(out_root, require_final)
               + check_radius_consistency(out_root)
@@ -402,7 +489,8 @@ def build(out_root="runs", require_final=False, strict=False) -> dict:
               + check_prose_vs_tables(out_root)
               + check_forbidden_claims()
               + check_final_runs_used(out_root)
-              + check_artifact_provenance())
+              + check_artifact_provenance()
+              + (check_stopping_conditions(out_root) if stopping else []))
     fails = [c for c in checks if c.level == "FAIL"]
     warns = [c for c in checks if c.level == "WARN"]
     oks = [c for c in checks if c.level == "OK"]
@@ -420,5 +508,6 @@ def build(out_root="runs", require_final=False, strict=False) -> dict:
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False, final=False,
-        allow_dirty=False, require_final=False, strict=False):
-    return build(out_root=out_root, require_final=require_final, strict=strict)
+        allow_dirty=False, require_final=False, strict=False, stopping=False):
+    return build(out_root=out_root, require_final=require_final, strict=strict,
+                 stopping=stopping)

@@ -206,3 +206,36 @@ def test_every_experiment_is_importable_and_exposed():
                 "waymo-retrieval", "spice-population", "spice-energy-force",
                 "artifacts", "final-report", "waymo-cache", "waymo-check"):
         assert f'"{cmd}"' in text, cmd
+
+
+def test_stopping_conditions_report_all_plan_items(tmp_path):
+    """The completion gate must enumerate every condition, met or not."""
+    from stabench.experiments import validate_results as V
+
+    out = V.check_stopping_conditions(out_root=str(tmp_path))
+    assert len(out) == len(V.STOPPING_CONDITIONS)
+    # With an empty run root, run-backed conditions cannot be satisfied.
+    by_msg = {f.message: f for f in out}
+    seeded = [m for m in by_msg if "seeds 0,1,2" in m]
+    assert seeded and by_msg[seeded[0]].level == "WARN"
+    # Every entry is rendered as a checkbox so the report reads as a checklist.
+    assert all(f.message.startswith(("[x] ", "[ ] ")) for f in out)
+
+
+def test_stopping_conditions_detect_a_dirty_final_run(tmp_path):
+    """A run recorded from a dirty tree must fail the clean-commit condition."""
+    import json
+
+    from stabench.experiments import validate_results as V
+
+    d = tmp_path / "waymo-population-vehicle-20260101-000000"
+    d.mkdir()
+    (d / "waymo_population.json").write_text("{}")
+    (d / "manifest.json").write_text(json.dumps(
+        {"name": "waymo-population-vehicle", "seed": 0, "final": True,
+         "git": {"commit": "abc", "dirty": True}}))
+
+    out = V.check_stopping_conditions(out_root=str(tmp_path))
+    clean = [f for f in out if "clean commit" in f.message][0]
+    assert clean.level == "WARN"
+    assert "waymo_population" in clean.message

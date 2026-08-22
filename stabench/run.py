@@ -145,6 +145,8 @@ def main(argv=None):
                          "and produced from a clean tree")
     vr.add_argument("--strict", action="store_true",
                     help="treat warnings as failures")
+    vr.add_argument("--stopping-conditions", action="store_true",
+                    help="also report the plan's completion conditions (§28)")
 
     rd = sub.add_parser("results-digest"); _common(rd)
     rd.add_argument("--path", default="RESULTS_ICLR.md")
@@ -371,7 +373,8 @@ def main(argv=None):
     elif args.cmd == "validate-results":
         X.validate_results.build(out_root=args.out_root,
                                  require_final=args.require_final,
-                                 strict=args.strict)
+                                 strict=args.strict,
+                                 stopping=args.stopping_conditions)
     elif args.cmd == "results-digest":
         X.results_digest.build(out_root=args.out_root, path=args.path)
     elif args.cmd == "final-report":
