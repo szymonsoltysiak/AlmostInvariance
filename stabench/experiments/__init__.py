@@ -6,6 +6,7 @@ from . import spice_population, waymo_population, waymo_sensitivity, waymo_tempo
 from . import spice_energy_force, paper_artifacts, waymo_retrieval, final_report
 from . import waymo_intervention, pcam, jetclass, results_digest
 from . import validate_results, waymo_class_comparison, seed_aggregate
+from . import active_strata
 
 __all__ = [
     "phase0_audit", "phase1_synthetic", "phase2_loops",
@@ -13,5 +14,5 @@ __all__ = [
     "h5_mixture", "scaling_laws", "downstream", "h1_envelope", "frontiers",
     "spice_population", "waymo_population", "waymo_sensitivity", "waymo_temporal",
     "spice_energy_force", "paper_artifacts", "waymo_retrieval", "final_report",
-    "waymo_intervention", "pcam", "jetclass", "results_digest", "validate_results", "waymo_class_comparison", "seed_aggregate",
+    "waymo_intervention", "pcam", "jetclass", "results_digest", "validate_results", "waymo_class_comparison", "seed_aggregate", "active_strata",
 ]

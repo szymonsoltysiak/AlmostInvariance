@@ -21,10 +21,23 @@ from .. import report
 from ..stats import conditioned_bins
 
 # experiment name -> (run-directory glob, results filename)
+# Patterns must be class-explicit.  A bare "waymo-population-*" also matches
+# "waymo-population-pedestrian-*", and since the newest match wins, the vehicle
+# entry silently resolved to the pedestrian run -- reporting pedestrian numbers
+# under the vehicle label.  Each class now has its own key and its own pattern.
 SOURCES = {
-    "waymo_population": ("waymo-population-*", "waymo_population.json"),
-    "waymo_sensitivity": ("waymo-sensitivity-*", "waymo_sensitivity.json"),
-    "waymo_temporal": ("waymo-temporal-*", "waymo_temporal.json"),
+    "waymo_population": ("waymo-population-vehicle-*", "waymo_population.json"),
+    "waymo_population_pedestrian": ("waymo-population-pedestrian-*",
+                                    "waymo_population.json"),
+    "waymo_sensitivity": ("waymo-sensitivity-vehicle-*",
+                          "waymo_sensitivity.json"),
+    "waymo_sensitivity_pedestrian": ("waymo-sensitivity-pedestrian-*",
+                                     "waymo_sensitivity.json"),
+    "waymo_temporal": ("waymo-temporal-vehicle-*", "waymo_temporal.json"),
+    "waymo_temporal_pedestrian": ("waymo-temporal-pedestrian-*",
+                                  "waymo_temporal.json"),
+    "waymo_class_comparison": ("waymo-class-comparison-*",
+                               "waymo_class_comparison.json"),
     "waymo_retrieval": ("waymo-retrieval-*", "waymo_retrieval.json"),
     "waymo_intervention": ("waymo-intervention-*", "waymo_intervention.json"),
     "spice_population": ("spice-population-*", "spice_population.json"),

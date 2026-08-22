@@ -22,6 +22,7 @@ ICLR real-data experiments (docs/iclr_experiment_plan.md)
   results-digest                  write RESULTS_ICLR.md (all results + summary)
   validate-results                check reports trace to stored raw results
   seed-aggregate                  aggregate learned results across seeds (§13)
+  active-strata                   cross-domain active-strata table (§21)
   waymo-check                     verify Waymo licence/auth + unprojection
   waymo-cache --segments N        build the Waymo object-crop cache
   waymo-population                A1: Waymo near-singular mass (§5)
@@ -119,6 +120,9 @@ def main(argv=None):
 
     ar = sub.add_parser("artifacts"); _common(ar)
     ar.add_argument("--report-dir", default="reports/artifacts")
+
+    ast = sub.add_parser("active-strata"); _common(ast)
+    ast.add_argument("--path", default="reports/active_strata.md")
 
     sa = sub.add_parser("seed-aggregate"); _common(sa)
     sa.add_argument("--report-dir", default="reports")
@@ -341,6 +345,8 @@ def main(argv=None):
             min_track_length=args.min_track_length, min_gap=args.min_gap,
             steps=args.steps, batch=args.batch,
             methods=(args.methods.split(",") if args.methods else None), **kw)
+    elif args.cmd == "active-strata":
+        X.active_strata.build(out_root=args.out_root, path=args.path)
     elif args.cmd == "seed-aggregate":
         X.seed_aggregate.build(out_root=args.out_root,
                                report_dir=args.report_dir,
