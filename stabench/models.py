@@ -219,3 +219,72 @@ class InvariantPointEncoder(nn.Module):
 
 def count_parameters(model) -> int:
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+class SmallCNN(nn.Module):
+    """Small rotation-SENSITIVE CNN for image patches (plan §18).
+
+    Deliberately an ordinary conv net, and deliberately **without** a global
+    spatial pool before the classifier.  Global average pooling is invariant to
+    any permutation of spatial positions, rotations included, so a net that ends
+    in it is already almost rotation invariant on its own -- measured, a
+    globally-pooled version of this backbone changed its logits by only 4e-4
+    under a quarter turn.  Canonicalization would then have nothing left to fix
+    and every method would score identically, exactly the failure mode that made
+    the first molecular backbone useless.  Flattening the final feature map
+    instead keeps the spatial layout, so the network really does depend on
+    orientation and the canonicalizer is what must supply invariance.
+    """
+
+    def __init__(self, n_classes: int = 2, width: int = 32, in_ch: int = 3,
+                 n_blocks: int = 4, in_size: int = 96):
+        super().__init__()
+        layers, c = [], in_ch
+        for i in range(n_blocks):
+            w = width * (2 ** min(i, 2))
+            layers += [nn.Conv2d(c, w, 3, padding=1), nn.BatchNorm2d(w),
+                       nn.SiLU(), nn.MaxPool2d(2)]
+            c = w
+        self.features = nn.Sequential(*layers)
+        spatial = in_size // (2 ** n_blocks)
+        self.embed_dim = c * spatial * spatial
+        self.head = nn.Sequential(nn.Flatten(),
+                                  nn.Linear(self.embed_dim, 128), nn.SiLU(),
+                                  nn.Linear(128, n_classes))
+
+    def forward(self, x):
+        return self.head(self.features(x))
+
+    def embed(self, x):
+        return self.features(x).flatten(1)
+
+
+class C4InvariantCNN(nn.Module):
+    """Exactly ``C4``-invariant CNN by group pooling (plan §2H).
+
+    Runs the same convolutional stack on all four quarter-turn rotations of the
+    input and pools over the group.  Because a quarter turn is an exact pixel
+    permutation, the invariance is exact rather than approximate -- unlike a
+    continuous-rotation scheme, where interpolation would leave a floor.
+
+    No pose is ever chosen, so there is nothing to tear.  The cost is 4x compute
+    and the loss of any genuinely orientation-dependent signal.  Not tuned
+    beyond what a credible comparison needs (§2H).
+    """
+
+    def __init__(self, n_classes: int = 2, width: int = 32, in_ch: int = 3,
+                 n_blocks: int = 4, pool: str = "mean", in_size: int = 96):
+        super().__init__()
+        self.backbone = SmallCNN(n_classes, width, in_ch, n_blocks, in_size)
+        self.pool = pool
+        self.n_group_evals = 4
+
+    def forward(self, x):
+        outs = torch.stack([self.backbone(torch.rot90(x, q, dims=(-2, -1)))
+                            for q in range(4)], dim=0)
+        return outs.mean(dim=0) if self.pool == "mean" else outs.amax(dim=0)
+
+    def embed(self, x):
+        outs = torch.stack([self.backbone.embed(torch.rot90(x, q, dims=(-2, -1)))
+                            for q in range(4)], dim=0)
+        return outs.mean(dim=0)

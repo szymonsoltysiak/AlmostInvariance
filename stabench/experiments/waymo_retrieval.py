@@ -186,67 +186,92 @@ def _embed(model, clouds, device, n_points, batch=256, seed=0):
 
 
 def _retrieval_metrics(emb, tracks, meta, min_gap, device, max_queries=4000,
-                       seed=0, chunk=512):
+                       seed=0, chunk=128):
     """Recall@1/@5, mAP, and positive/negative distances, per query.
 
     A candidate is excluded if it is the query itself or lies within ``min_gap``
     frames of it on the same track, so success requires genuine
     re-identification rather than matching a near-duplicate neighbour.
+
+    Memory note: the gallery here is ~10^5 observations, so materialising a
+    ``(chunk, gallery)`` score matrix and sorting it needs hundreds of MB and
+    fell over when another job occupied the GPU.  Ranks are therefore obtained
+    by **counting** how many gallery entries outrank each positive, rather than
+    by a full ``argsort``: average precision only needs the positives' ranks,
+    and positives are few per query.  ``topk`` covers Recall@k.  The whole stage
+    also falls back to CPU if the device runs out of memory, since it is a
+    once-per-method evaluation and not a bottleneck.
     """
     n = emb.shape[0]
     rng = np.random.default_rng(seed)
     ts = np.asarray([m["timestamp"] for m in meta], dtype=np.int64)
     tr = np.asarray(tracks)
     uniq, inv = np.unique(tr, return_inverse=True)
-    # a query is usable only if its track has another observation far enough away
     counts = np.bincount(inv, minlength=uniq.size)
     usable = np.flatnonzero(counts[inv] > 1)
     if usable.size == 0:
         return None
     q = usable if usable.size <= max_queries else rng.choice(usable, max_queries,
                                                              replace=False)
-    E = emb.to(device)
-    inv_t = torch.from_numpy(inv).to(device)
-    ts_t = torch.from_numpy(ts).to(device)
-    r1, r5, ap, dpos, dneg = [], [], [], [], []
-    # frame gap in nanoseconds: Waymo timestamps are microseconds, 10 Hz
     gap_us = int(min_gap * 100_000)
-    for s in range(0, q.size, chunk):
-        qi = torch.from_numpy(q[s:s + chunk]).to(device)
-        sim = E[qi] @ E.t()                                # (m, n)
-        same_track = inv_t[qi].unsqueeze(1) == inv_t.unsqueeze(0)
-        too_close = (ts_t[qi].unsqueeze(1) - ts_t.unsqueeze(0)).abs() < gap_us
-        # exclude self and temporally adjacent observations of the same track
-        exclude = same_track & too_close
-        exclude[torch.arange(qi.shape[0], device=device), qi] = True
-        sim = sim.masked_fill(exclude, -2.0)
-        pos = same_track & ~exclude
-        has_pos = pos.any(dim=1)
-        if not bool(has_pos.any()):
-            continue
-        sim, pos = sim[has_pos], pos[has_pos]
-        order = sim.argsort(dim=1, descending=True)
-        hit = torch.gather(pos, 1, order)
-        r1.append(hit[:, 0].float().cpu().numpy())
-        r5.append(hit[:, :5].any(dim=1).float().cpu().numpy())
-        # average precision over the ranked list
-        cum = hit.float().cumsum(dim=1)
-        ranks = torch.arange(1, hit.shape[1] + 1, device=device).float()
-        prec = cum / ranks
-        ap.append(((prec * hit.float()).sum(dim=1)
-                   / hit.float().sum(dim=1).clamp_min(1)).cpu().numpy())
-        d = 1.0 - sim
-        dpos.append((d.masked_fill(~pos, float("nan"))
-                     .nanmean(dim=1)).cpu().numpy())
-        neg = ~pos & (sim > -1.5)
-        dneg.append((d.masked_fill(~neg, float("nan"))
-                     .nanmean(dim=1)).cpu().numpy())
+
+    def _compute(dev, ch):
+        E = emb.to(dev)
+        inv_t = torch.from_numpy(inv).to(dev)
+        ts_t = torch.from_numpy(ts).to(dev)
+        r1, r5, ap, dpos, dneg, kept = [], [], [], [], [], []
+        for s0 in range(0, q.size, ch):
+            qi = torch.from_numpy(q[s0:s0 + ch]).to(dev)
+            sim = E[qi] @ E.t()                             # (m, n)
+            same = inv_t[qi].unsqueeze(1) == inv_t.unsqueeze(0)
+            close = (ts_t[qi].unsqueeze(1) - ts_t.unsqueeze(0)).abs() < gap_us
+            excl = same & close
+            excl[torch.arange(qi.shape[0], device=dev), qi] = True
+            sim = sim.masked_fill(excl, float("-inf"))
+            pos = same & ~excl
+            has = pos.any(dim=1)
+            if not bool(has.any()):
+                continue
+            sim, pos, qi = sim[has], pos[has], qi[has]
+            valid = torch.isfinite(sim)
+            # Recall@k via topk (no full sort)
+            top5 = sim.topk(min(5, sim.shape[1]), dim=1).indices
+            hit5 = torch.gather(pos, 1, top5)
+            r1.append(hit5[:, 0].float().cpu())
+            r5.append(hit5.any(dim=1).float().cpu())
+            # average precision from the positives' ranks, counted not sorted
+            for row in range(sim.shape[0]):
+                sp = sim[row][pos[row]]
+                if sp.numel() == 0:
+                    continue
+                svalid = sim[row][valid[row]]
+                # rank = 1 + number of candidates scoring strictly higher
+                ranks = (svalid.unsqueeze(0) > sp.unsqueeze(1)).sum(dim=1) + 1
+                ranks, _ = torch.sort(ranks)
+                prec = (torch.arange(1, ranks.numel() + 1, device=dev).float()
+                        / ranks.float())
+                ap.append(float(prec.mean()))
+            d = 1.0 - sim
+            dpos.append(torch.where(pos, d, torch.nan).nanmean(dim=1).cpu())
+            neg = valid & ~pos
+            dneg.append(torch.where(neg, d, torch.nan).nanmean(dim=1).cpu())
+            kept.append(qi.cpu())
+            del sim, pos, same, close, excl, valid
+        return r1, r5, ap, dpos, dneg, kept
+
+    try:
+        r1, r5, ap, dpos, dneg, kept = _compute(device, chunk)
+    except torch.cuda.OutOfMemoryError:
+        torch.cuda.empty_cache()
+        print("    (retrieval metrics fell back to CPU: GPU out of memory)",
+              flush=True)
+        r1, r5, ap, dpos, dneg, kept = _compute("cpu", 64)
     if not r1:
         return None
-    return {"query_index": q[:sum(len(a) for a in r1)],
-            "recall1": np.concatenate(r1), "recall5": np.concatenate(r5),
-            "ap": np.concatenate(ap), "d_pos": np.concatenate(dpos),
-            "d_neg": np.concatenate(dneg)}
+    return {"query_index": torch.cat(kept).numpy(),
+            "recall1": torch.cat(r1).numpy(), "recall5": torch.cat(r5).numpy(),
+            "ap": np.asarray(ap, dtype=float),
+            "d_pos": torch.cat(dpos).numpy(), "d_neg": torch.cat(dneg).numpy()}
 
 
 def run(*, seed=0, device=None, out_root="runs", quick=False,
@@ -303,7 +328,11 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
         if name == "hard-pca":
             return RetrievalModel("canon", enc, group, method=YawPCAHard())
         if name.startswith("relaxed"):
-            ch = name.split("-")[1]
+            # name looks like "relaxed-sign(t=0.05)"; splitting on "-" and taking
+            # [1] yields "sign(t=0.05)", which is not a valid channel and made
+            # both relaxed arms fail to build -- silently dropping the entire
+            # "stability by collapse" arm of the comparison.
+            ch = name.split("-")[1].split("(")[0]
             t = float(name.split("t=")[1].rstrip(")"))
             return RetrievalModel("canon", enc, group,
                                   method=YawRelaxedFrame(t=t, channel=ch))

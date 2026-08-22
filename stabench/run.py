@@ -14,6 +14,7 @@ Commands
 ICLR real-data experiments (docs/iclr_experiment_plan.md)
   spice-population                B4: SPICE near-singular mass vs MD17 (§17)
   spice-energy-force              B1-B3: energy vs force near Sigma (§14-16)
+  pcam                            C: PatchCamelyon orientation canon. (§18)
   artifacts                       regenerate every paper figure/table from
                                   stored results (no model re-runs)
   final-report                    write reports/iclr_realdata_results.md
@@ -23,6 +24,7 @@ ICLR real-data experiments (docs/iclr_experiment_plan.md)
   waymo-sensitivity               A2: degeneracy-conditioned sensitivity (§6)
   waymo-temporal                  A3: natural temporal tearing (§7)
   waymo-retrieval                 A4: same-object retrieval (§8)
+  waymo-intervention              A5: within-track occlusion intervention (§9)
   h5                              H5 mixture-distribution experiment
   scaling                         scaling-law (log-log) fits
   downstream                      downstream task consequence
@@ -91,6 +93,12 @@ def main(argv=None):
     se.add_argument("--methods", default=None,
                     help="comma-separated subset of methods to run")
 
+    pc = sub.add_parser("pcam"); _common(pc)
+    pc.add_argument("--n-train", type=int, default=40000)
+    pc.add_argument("--n-test", type=int, default=12000)
+    pc.add_argument("--steps", type=int, default=2000)
+    pc.add_argument("--methods", default=None)
+
     ar = sub.add_parser("artifacts"); _common(ar)
     ar.add_argument("--report-dir", default="reports/artifacts")
 
@@ -137,6 +145,12 @@ def main(argv=None):
     wr.add_argument("--steps", type=int, default=1200)
     wr.add_argument("--batch", type=int, default=48)
     wr.add_argument("--methods", default=None)
+
+    wi = sub.add_parser("waymo-intervention"); _common(wi)
+    wi.add_argument("--n-paths", type=int, default=8)
+    wi.add_argument("--min-points", type=int, default=800)
+    wi.add_argument("--n-points", type=int, default=256)
+    wi.add_argument("--restarts", type=int, default=8)
 
     cal = sub.add_parser("calibrate")
     cal.add_argument("--group", default="SO3")
@@ -261,6 +275,15 @@ def main(argv=None):
             methods=(args.methods.split(",") if args.methods else None), **kw)
     elif args.cmd == "final-report":
         X.final_report.build(out_root=args.out_root, path=args.path)
+    elif args.cmd == "waymo-intervention":
+        X.waymo_intervention.run(n_paths=args.n_paths,
+                                 min_points=args.min_points,
+                                 n_points=args.n_points,
+                                 restarts=args.restarts, **kw)
+    elif args.cmd == "pcam":
+        X.pcam.run(n_train=args.n_train, n_test=args.n_test, steps=args.steps,
+                   methods=(args.methods.split(",") if args.methods else None),
+                   **kw)
     elif args.cmd == "artifacts":
         X.paper_artifacts.build(out_root=args.out_root, report_dir=args.report_dir)
     elif args.cmd == "spice-population":

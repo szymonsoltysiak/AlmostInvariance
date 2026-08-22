@@ -7,6 +7,12 @@ from .analytic import (
 )
 from .base import CanonMethod, as_canonical_fn, canonical_cloud
 from .baselines import LearnedPose6D, LearnedRelaxedMatrix, NoCanon
+from .image_rotation import (ImageBoltzmannOrientation, ImageFiniteFrame,
+                             ImageHardOrientation, ImageIdentity,
+                             ImageRelaxedOrientation, ImageRotationAveraging,
+                             rotate_images, rot90_batch, c4_scores,
+                             c4_degeneracy, ImageC4Hard, ImageC4Average,
+                             ImageC4Boltzmann)
 from .pca_frames import PCABoltzmannFrame, PCAFiniteFrame, pca_axes
 from .probabilistic import BoltzmannFrame, FiniteFrame
 from .soft import SO2SoftCollapse, SO3RelaxedFrame, SoftSort, cutoff
@@ -18,6 +24,10 @@ __all__ = [
     "SO2SoftCollapse", "SO3RelaxedFrame", "SoftSort", "cutoff",
     "BoltzmannFrame", "FiniteFrame", "PCAFiniteFrame", "PCABoltzmannFrame",
     "pca_axes",
+    "ImageIdentity", "ImageHardOrientation", "ImageRelaxedOrientation",
+    "ImageFiniteFrame", "ImageRotationAveraging", "ImageBoltzmannOrientation",
+    "rotate_images", "rot90_batch", "c4_scores", "c4_degeneracy",
+    "ImageC4Hard", "ImageC4Average", "ImageC4Boltzmann",
     "NoCanon", "LearnedPose6D", "LearnedRelaxedMatrix",
     "YawPCAHard", "YawRelaxedFrame", "YawGroupAveraging", "YawIdentity",
 ]

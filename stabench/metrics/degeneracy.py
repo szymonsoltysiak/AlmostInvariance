@@ -241,3 +241,58 @@ def pca3_gaps(x: torch.Tensor, weights: torch.Tensor | None = None) -> dict:
 def pca3_s_pca(x: torch.Tensor) -> torch.Tensor:
     """``s_PCA = min(s_12, s_23)`` -- convenience wrapper for ``degeneracy_fn``."""
     return pca3_gaps(x)["s_pca"]
+
+
+# --- image orientation degeneracy (plan §18) --------------------------------
+# A tissue patch has no canonical orientation, so any orientation
+# canonicalizer must pick one from image structure.  The structure tensor is
+# the standard such statistic, and it is degenerate exactly when the patch is
+# locally isotropic -- no dominant direction exists to align to.
+
+
+@torch.no_grad()
+def structure_tensor(img: torch.Tensor) -> torch.Tensor:
+    """Image structure tensor, summed over pixels. ``(B,C,H,W)`` -> ``(B,2,2)``.
+
+    ``J = sum_pixels [[Ix^2, IxIy], [IxIy, Iy^2]]`` on the channel-averaged
+    image.  Its eigenvectors give the dominant local orientation and its
+    eigenvalues say how dominant that orientation is.
+    """
+    g = img.mean(dim=1) if img.dim() == 4 else img            # (B,H,W)
+    # central differences; interior only, so the border does not fabricate edges
+    ix = (g[:, 1:-1, 2:] - g[:, 1:-1, :-2]) * 0.5
+    iy = (g[:, 2:, 1:-1] - g[:, :-2, 1:-1]) * 0.5
+    jxx = (ix * ix).sum(dim=(1, 2))
+    jyy = (iy * iy).sum(dim=(1, 2))
+    jxy = (ix * iy).sum(dim=(1, 2))
+    return torch.stack([torch.stack([jxx, jxy], -1),
+                        torch.stack([jxy, jyy], -1)], dim=-2)
+
+
+@torch.no_grad()
+def image_orientation_score(img: torch.Tensor) -> torch.Tensor:
+    """``s(I) = (lambda_1-lambda_2)/(lambda_1+lambda_2+eps)`` in ``[0,1]`` (§18).
+
+    This is *coherence*: 1 for a patch with one strong direction, 0 for an
+    isotropic patch where the dominant orientation -- and hence any orientation
+    canonicalizer -- is undefined.  Dimensionless, so it does not merely track
+    patch contrast or brightness, which matters because both vary widely across
+    stained tissue.
+    """
+    e = torch.linalg.eigvalsh(structure_tensor(img))          # ascending (B,2)
+    l2, l1 = e[:, 0], e[:, 1]
+    return ((l1 - l2) / (l1 + l2 + 1e-12)).clamp(0, 1)
+
+
+@torch.no_grad()
+def image_orientation_angle(img: torch.Tensor) -> torch.Tensor:
+    """Dominant orientation of the structure tensor, in ``(-pi/2, pi/2]``.
+
+    Defined only modulo ``pi`` (a direction, not a vector), which is itself part
+    of the singular structure: an orientation canonicalizer built on it inherits
+    that ambiguity on top of the isotropy degeneracy.
+    """
+    J = structure_tensor(img)
+    _, V = torch.linalg.eigh(J)
+    axis = V[:, :, -1]
+    return torch.atan2(axis[:, 1], axis[:, 0])

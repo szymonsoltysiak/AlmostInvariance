@@ -3,6 +3,9 @@ from .defects import identity_preservation, invariance_defect, orbit_defect
 from .degeneracy import SCORES as DEGENERACY_SCORES
 from .degeneracy import NORMALIZED_SCORES as NORMALIZED_DEGENERACY_SCORES
 from .degeneracy import (
+    image_orientation_angle,
+    image_orientation_score,
+    structure_tensor,
     so2_moment_score,
     so2_moment_score_normalized,
     so3_eig_gap_normalized,
@@ -39,6 +42,7 @@ __all__ = [
     "so2_moment_score", "so3_eig_gap_score", "so3_orientation_moment_score",
     "sorting_gap_score", "DEGENERACY_SCORES", "NORMALIZED_DEGENERACY_SCORES",
     "so2_moment_score_normalized", "so3_eig_gap_normalized", "sorting_gap_normalized",
+    "image_orientation_score", "image_orientation_angle", "structure_tensor",
     "frame_rigidity",
     "pose_entropy", "normalized_entropy", "effective_support",
     "weight_perplexity", "effective_modes", "valid_coverage",
