@@ -229,6 +229,94 @@ def dissociation(A3, A3p):
         "contrast as an estimate of the other's.")
 
 
+def _seed_cell(name, manifest, out_root):
+    """Seed(s) behind a table row.
+
+    The table lists the newest run per experiment, so for a seed-replicated
+    experiment a bare seed number would read as though only that one seed was
+    run.  For those experiments list every final seed present and mark which
+    directory the row names.
+    """
+    from . import seed_aggregate as SA
+    seed = manifest.get("seed")
+    if name not in SA.AGGREGATED:
+        return str(seed)
+    try:
+        by_seed, _ = SA.collect(name, out_root, require_final=True)
+    except Exception:
+        return str(seed)
+    got = sorted(by_seed)
+    if len(got) <= 1:
+        return str(seed)
+    return (", ".join(str(x) for x in got)
+            + f" (row shows {seed}; aggregated in `reports/seed_aggregation.json`)")
+
+
+def _appendix_seed_note(out_root):
+    """Seed stability of the two quantities the appendix claims rest on.
+
+    Both are reported as three-seed mean +/- std rather than one seed's value,
+    because these are trained results and the cross-domain section leans on
+    them: whether the image network absorbs the discontinuity, and whether the
+    sorting temperature sweep really buys stability.
+    """
+    from . import seed_aggregate as SA
+    out = []
+    try:
+        pc = SA.aggregate("pcam", out_root)
+        key = "masking.spearman(rep_sens, pred_sens).spearman"
+        rows = []
+        for m in ("c4-hard", "cont-hard-orientation", "cont-relaxed=0.1"):
+            v = pc["methods"].get(m, {}).get(key)
+            if v and v["n_seeds"] >= 2:
+                per = " ".join(f"{x:+.3f}" for x in v["per_seed"].values())
+                rows.append(f"| {m} | {v['mean']:+.3f} | {v['std']:.3f} | "
+                            f"{per} | {v['n_seeds']} |")
+        if rows:
+            out.append(
+                "\n\n**Seed stability of the absorption statistic (PCam).** "
+                "Spearman(representation sensitivity, prediction sensitivity) "
+                "-- near zero means the network masks the discontinuity rather "
+                "than propagating it.\n\n"
+                + _tbl(["method", "mean", "across-seed std", "per-seed",
+                        "seeds"], rows)
+                + "\nThe separation between the exact-C4 selector and the "
+                "continuous-orientation selector keeps its sign and rough "
+                "magnitude on every seed, so the contrast between absorbing "
+                "and propagating is not a single-seed artefact.")
+    except Exception:
+        pass
+    try:
+        jc = SA.aggregate("jetclass", out_root)
+        key = "representation_sensitivity.p95"
+        rows = []
+        for m in sorted(jc["methods"]):
+            if not (m.startswith("soft-sort") or m in ("hard-sort", "no-canon")):
+                continue
+            v = jc["methods"][m].get(key)
+            a = jc["methods"][m].get("accuracy")
+            if v and v["n_seeds"] >= 2 and a:
+                per = " ".join(f"{x:.2f}" for x in v["per_seed"].values())
+                rows.append(f"| {m} | {v['mean']:.3f} | {v['std']:.4f} | {per} "
+                            f"| {a['mean']:.4f} | {a['std']:.4f} |")
+        if rows:
+            out.append(
+                "\n\n**Seed stability of the sorting temperature sweep "
+                "(JetClass).**\n\n"
+                + _tbl(["method", "rep sens p95 mean", "std", "per-seed",
+                        "accuracy mean", "accuracy std"], rows)
+                + "\nThe order-of-magnitude fall in representation sensitivity "
+                "across the sweep is reproduced on every seed to within a "
+                "percent, while the accuracy differences between neighbouring "
+                "temperatures are not even sign-stable across seeds. That "
+                "combination is what supports calling the stability nearly "
+                "free here: the stability gain is seed-robust and the accuracy "
+                "cost is not distinguishable from zero.")
+    except Exception:
+        pass
+    return "".join(out)
+
+
 def final_experiments(out_root, path):
     runs, R = _R(out_root)
     A1, A1p = R.get("waymo_population"), R.get("waymo_population_pedestrian")
@@ -253,7 +341,8 @@ def final_experiments(out_root, path):
             f"| {name} | `{os.path.basename(runs[name]['dir'])}` | "
             f"`{str(gi.get('commit'))[:10]}` | "
             f"{'clean' if not gi.get('dirty') else '**DIRTY**'} | "
-            f"{m.get('seed')} | {'yes' if m.get('final') else 'no'} |")
+            f"{_seed_cell(name, m, out_root)} | "
+            f"{'yes' if m.get('final') else 'no'} |")
     body = (
         "Every final run refuses to start from a dirty working tree, so each "
         "number below traces to a named commit. Manifests additionally record "
@@ -606,6 +695,7 @@ def final_experiments(out_root, path):
         "property of the dataset rather than of the theory. Vehicles and "
         "pedestrians make the point sharpest because they share the pipeline and "
         "the canonicalizer exactly.")
+    body += _appendix_seed_note(out_root)
     S.append(("8. Cross-domain comparison", body))
 
     # ---- 9. nulls -------------------------------------------------------

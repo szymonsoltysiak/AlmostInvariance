@@ -21,8 +21,8 @@ from a score chosen after the fact. Mass is the fraction of observations with th
 | SPICE molecules | SO(3) via PCA frame | orientation/sign ambiguity | 25.786% | **active** | force-sensitivity tail p99 546 for the hard PCA frame vs 47 with no canonicalization |
 | SPICE molecules | SO(3) via PCA frame | exact stabiliser (collinear) | 0.172% | minor | - |
 | MD17 aspirin | SO(3) via PCA frame | PCA gap (min of l1=l2, l2=l3) | 0.000% | empty | - |
-| PatchCamelyon patches | C4 image rotation | orientation score tie | 8.100% | **active** | representation sensitivity 1.00; discontinuity largely absorbed by the network (rho(rep,pred) = +0.033) |
-| JetClass jets | permutations S_n | sorting tie | 100.000% | **active** | sorting sensitivity p95 29.3 vs 1.0 untreated; permutation consistency 1.000 vs 0.097 |
+| PatchCamelyon patches | C4 image rotation | orientation score tie | 8.175% | **active** | representation sensitivity 1.00; discontinuity largely absorbed by the network (rho(rep,pred) = +0.047) |
+| JetClass jets | permutations S_n | sorting tie | 100.000% | **active** | sorting sensitivity p95 29.4 vs 1.0 untreated; permutation consistency 1.000 vs 0.071 |
 
 ## Why each channel is a candidate
 
@@ -51,7 +51,7 @@ from a score chosen after the fact. Mass is the fraction of observations with th
 
 **PatchCamelyon patches** — canonicalizer: highest-scoring quarter turn
 
-* `orientation score tie` — two quarter turns score equally, so the argmax is undefined. Mass: 8.100% **(active)**
+* `orientation score tie` — two quarter turns score equally, so the argmax is undefined. Mass: 8.175% **(active)**
 
 **JetClass jets** — canonicalizer: sort particles by transverse momentum
 

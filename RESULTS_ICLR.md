@@ -34,9 +34,9 @@ Datasets are the official releases: Waymo Open Dataset v2.0.1 (modular Parquet, 
 
 6. **Differentiating through a canonicalizer exposes instability that the scalar energy hides, and the controls attribute it.** Methods that never canonicalize have no canonicalization singular set to be near, and their force sensitivity shows essentially no relationship to $s_{PCA}$ (Spearman -0.001-0.024); every canonicalization-based method is markedly higher (0.093-0.120). Force-sensitivity tails separate the same way, and the canonicalizer's own local Jacobian is measured alongside so the blow-up is attributed rather than merely correlated.
 
-7. **Whether a representation discontinuity reaches the prediction tracks whether the canonicalizer amplifies the perturbation.** On histopathology patches, exact C4 canonicalization does not amplify the perturbation at all (rep. sensitivity p95 1.00) and its discontinuity is largely absorbed by the network ($\rho$(rep,pred) = 0.033); the continuous orientation canonicalizer amplifies by an order of magnitude (11.93) and propagates markedly more (0.236).
+7. **Whether a representation discontinuity reaches the prediction tracks whether the canonicalizer amplifies the perturbation.** On histopathology patches, exact C4 canonicalization does not amplify the perturbation at all (rep. sensitivity p95 1.00) and its discontinuity is largely absorbed by the network ($\rho$(rep,pred) = 0.047); the continuous orientation canonicalizer amplifies by an order of magnitude (11.77) and propagates markedly more (0.377).
 
-8. **The topology is the same across domains; the population is not.** Real jets sit essentially *always* near their permutation tie set ($P(\Delta<10^{-3})$ = 78.9%, median 0.0002767), because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum. Same obstruction, opposite amount of probability mass near it -- which is exactly the distinction between what topology predicts and what the data distribution decides.
+8. **The topology is the same across domains; the population is not.** Real jets sit essentially *always* near their permutation tie set ($P(\Delta<10^{-3})$ = 78.3%, median 0.0002859), because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum. Same obstruction, opposite amount of probability mass near it -- which is exactly the distinction between what topology predicts and what the data distribution decides.
 
 ---
 
@@ -235,18 +235,18 @@ The controls do the work here: methods that never canonicalize have no canonical
 
 | method | acc | AUROC | C4 consistency | rep $S$ p95 | pred $S$ p95 | $\rho$(rep,pred) | evals |
 |---|---|---|---|---|---|---|---|
-| no-canon | 0.8303 | 0.9124 | 0.8195 | 1 | 0.02149 | -0.008 | 1 |
-| augment-c4 | 0.7977 | 0.8802 | 0.8830 | 1 | 0.02699 | 0.004 | 1 |
-| c4-hard | 0.8065 | 0.8919 | 0.9999 | 1 | 0.02457 | 0.033 | 1 |
-| c4-boltzmann=0.05 | 0.7753 | 0.8720 | 1.0000 | 2.479 | 0.02746 | 0.171 | 1 |
-| c4-boltzmann=0.5 | 0.7358 | 0.8463 | 1.0000 | 1.113 | 0.01643 | 0.111 | 1 |
-| c4-average | 0.7375 | 0.8226 | 1.0000 | 0.509 | 0.01181 | -0.000 | 1 |
-| c4-equivariant | 0.7984 | 0.9028 | 1.0000 | 1 | 0.02031 | -0.001 | 4 |
-| cont-hard-orientation | 0.7759 | 0.8775 | 0.9139 | 11.93 | 0.03512 | 0.236 | 1 |
-| cont-relaxed=0.1 | 0.8133 | 0.8971 | 0.8416 | 9.581 | 0.03222 | 0.156 | 1 |
-| cont-rot-average=8 | 0.7271 | 0.7876 | 1.0000 | 0.309 | 0.008348 | 0.023 | 1 |
+| no-canon | 0.8054 | 0.8950 | 0.7842 | 1 | 0.02044 | -0.015 | 1 |
+| augment-c4 | 0.8113 | 0.8995 | 0.9165 | 1 | 0.02025 | -0.005 | 1 |
+| c4-hard | 0.7985 | 0.8865 | 1.0000 | 1 | 0.02377 | 0.047 | 1 |
+| c4-boltzmann=0.05 | 0.7941 | 0.8849 | 0.9999 | 2.568 | 0.03188 | 0.176 | 1 |
+| c4-boltzmann=0.5 | 0.7577 | 0.8460 | 1.0000 | 1.107 | 0.01994 | 0.130 | 1 |
+| c4-average | 0.6362 | 0.7069 | 1.0000 | 0.5091 | 0.01213 | -0.000 | 1 |
+| c4-equivariant | 0.8041 | 0.8963 | 1.0000 | 1 | 0.01473 | -0.008 | 4 |
+| cont-hard-orientation | 0.7905 | 0.8895 | 0.9002 | 11.77 | 0.04821 | 0.377 | 1 |
+| cont-relaxed=0.1 | 0.7853 | 0.8715 | 0.8303 | 9.652 | 0.02568 | 0.210 | 1 |
+| cont-rot-average=8 | 0.7470 | 0.8355 | 1.0000 | 0.3091 | 0.00792 | 0.005 | 1 |
 
-**The group is C4, for a measured reason.** Rotating an image by a generic angle is not an exact group action on a pixel grid: a rotate-then-unrotate round trip leaves 0.0533 mean absolute error at 0.4 rad against an image standard deviation of 0.2490, versus 0.0e+00 at a quarter turn. A continuous study would have measured resampling error rather than canonicalization behaviour.
+**The group is C4, for a measured reason.** Rotating an image by a generic angle is not an exact group action on a pixel grid: a rotate-then-unrotate round trip leaves 0.0535 mean absolute error at 0.4 rad against an image standard deviation of 0.2580, versus 0.0e+00 at a quarter turn. A continuous study would have measured resampling error rather than canonicalization behaviour.
 
 
 **Propagation tracks amplification.** $\rho$(rep, pred) asks whether patches with an unusually sensitive canonical representation also have unusually sensitive predictions. Exact C4 canonicalization does not amplify the perturbation and its discontinuity is largely absorbed; the continuous canonicalizer amplifies by an order of magnitude and propagates markedly more. Exact C4 therefore buys perfect rotation consistency at almost no sensitivity cost — a statement about the action being exact, not about canonicalization in general.
@@ -257,18 +257,18 @@ The controls do the work here: methods that never canonicalize have no canonical
 
 | method | $\tau$ | acc | AUROC | perm consistency | rep $S$ p95 | pred $S$ p95 | $\rho$(rep,$1/\Delta$) | $\rho$(rep,pred) |
 |---|---|---|---|---|---|---|---|---|
-| no-canon | - | 0.7176 | 0.7863 | 0.0966 | 1 | 0.2639 | -0.129 | 0.046 |
-| augment-perm | - | 0.6698 | 0.7231 | 0.9082 | 1 | 0.02676 | -0.129 | -0.051 |
-| hard-sort | - | 0.7110 | 0.7780 | 1.0000 | 29.33 | 0.8614 | -0.176 | 0.520 |
-| soft-sort=tau=0.001 | 0.001 | 0.7076 | 0.7735 | 1.0000 | 24.94 | 0.7052 | -0.228 | 0.459 |
-| soft-sort=tau=0.01 | 0.01 | 0.7131 | 0.7812 | 1.0000 | 8.234 | 0.4097 | -0.243 | 0.307 |
-| soft-sort=tau=0.05 | 0.05 | 0.7198 | 0.7928 | 1.0000 | 2.252 | 0.3163 | -0.205 | 0.241 |
-| soft-sort=tau=0.2 | 0.2 | 0.7259 | 0.7946 | 1.0000 | 0.9711 | 0.3095 | -0.060 | 0.286 |
-| soft-sort=tau=1.0 | 1.0 | 0.7183 | 0.7839 | 1.0000 | 0.6493 | 0.2955 | 0.533 | 0.233 |
-| deepsets | - | 0.6692 | 0.7300 | 1.0000 | 1 | 0.02392 | -0.129 | 0.004 |
-| set-transformer | - | 0.8214 | 0.9011 | 1.0000 | 1 | 0.5462 | -0.129 | 0.106 |
+| no-canon | - | 0.7142 | 0.7780 | 0.0710 | 1 | 0.2562 | -0.127 | 0.041 |
+| augment-perm | - | 0.6739 | 0.7269 | 0.9128 | 1 | 0.02341 | -0.127 | -0.088 |
+| hard-sort | - | 0.6910 | 0.7419 | 1.0000 | 29.38 | 0.6756 | -0.164 | 0.530 |
+| soft-sort=tau=0.001 | 0.001 | 0.7010 | 0.7687 | 1.0000 | 24.66 | 0.817 | -0.212 | 0.558 |
+| soft-sort=tau=0.01 | 0.01 | 0.7227 | 0.7808 | 1.0000 | 8.148 | 0.3539 | -0.227 | 0.347 |
+| soft-sort=tau=0.05 | 0.05 | 0.7193 | 0.7796 | 1.0000 | 2.258 | 0.2699 | -0.186 | 0.246 |
+| soft-sort=tau=0.2 | 0.2 | 0.7311 | 0.7957 | 1.0000 | 0.9731 | 0.282 | -0.040 | 0.299 |
+| soft-sort=tau=1.0 | 1.0 | 0.7216 | 0.7788 | 1.0000 | 0.6517 | 0.2516 | 0.550 | 0.315 |
+| deepsets | - | 0.6797 | 0.7311 | 1.0000 | 1 | 0.01817 | -0.127 | -0.086 |
+| set-transformer | - | 0.8484 | 0.9270 | 1.0000 | 1 | 0.5391 | -0.127 | 0.088 |
 
-**Population geometry — the sharpest cross-domain contrast.** Normalised tie gap median 0.0002767: $P(<$1e-05$)$=0.310 · $P(<$1e-04$)$=0.382 · $P(<$1e-03$)$=0.789 · $P(<$1e-02$)$=1.000 · $P(<$1e-01$)$=1.000. Real jets sit essentially *always* near the permutation singular set, because adjacent low-$p_T$ particles in a 32-particle jet have nearly identical $p_T$.
+**Population geometry — the sharpest cross-domain contrast.** Normalised tie gap median 0.0002859: $P(<$1e-05$)$=0.310 · $P(<$1e-04$)$=0.379 · $P(<$1e-03$)$=0.783 · $P(<$1e-02$)$=1.000 · $P(<$1e-01$)$=1.000. Real jets sit essentially *always* near the permutation singular set, because adjacent low-$p_T$ particles in a 32-particle jet have nearly identical $p_T$.
 
 
 The temperature sweep is cleanly monotone in representation sensitivity while permutation consistency stays exactly 1.0 and accuracy is flat, so on this task the relaxation's stability is nearly free — the opposite of the Waymo retrieval result, where relaxation cost identity heavily. Permuting a set is an **exact** group action, so unlike the image case there is no resampling floor.
@@ -466,5 +466,5 @@ number here traces back to a stored raw result.
 | waymo_intervention | `runs/waymo-intervention-20260822-160025` | `9883230172` | False | 0 |
 | spice_population | `runs/spice-population-20260822-140322` | `de84784a89` | False | 0 |
 | spice_energy_force | `runs/spice-energy-force-20260822-152121` | `9883230172` | False | 2 |
-| pcam | `runs/pcam-20260822-154233` | `9883230172` | False | 0 |
-| jetclass | `runs/jetclass-20260822-155258` | `9883230172` | False | 0 |
+| pcam | `runs/pcam-20260822-161657` | `9883230172` | False | 2 |
+| jetclass | `runs/jetclass-20260822-162733` | `9883230172` | False | 2 |

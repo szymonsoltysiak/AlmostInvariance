@@ -40,7 +40,10 @@ AGGREGATED = {
          "energy_vs_force_ratio.energy_near_over_far"]),
     "pcam": ("pcam-*", "pcam.json",
              ["accuracy", "auroc", "c4_consistency",
-              "representation_sensitivity.p95", "prediction_sensitivity.p95"]),
+              "representation_sensitivity.p95", "prediction_sensitivity.p95",
+              # the absorption statistic: near zero means the network masks the
+              # representation discontinuity instead of propagating it
+              "masking.spearman(rep_sens, pred_sens).spearman"]),
     "jetclass": ("jetclass-*", "jetclass.json",
                  ["accuracy", "auroc", "permutation_consistency",
                   "representation_sensitivity.p95"]),

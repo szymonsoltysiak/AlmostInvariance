@@ -35,8 +35,8 @@ Findings supported by the stored results below. Every number in this report is r
 | waymo_intervention | `runs/waymo-intervention-20260822-160025` | `9883230172` | False | 0 |
 | spice_population | `runs/spice-population-20260822-140322` | `de84784a89` | False | 0 |
 | spice_energy_force | `runs/spice-energy-force-20260822-152121` | `9883230172` | False | 2 |
-| pcam | `runs/pcam-20260822-154233` | `9883230172` | False | 0 |
-| jetclass | `runs/jetclass-20260822-155258` | `9883230172` | False | 0 |
+| pcam | `runs/pcam-20260822-161657` | `9883230172` | False | 2 |
+| jetclass | `runs/jetclass-20260822-162733` | `9883230172` | False | 2 |
 
 ## 2. Waymo population geometry
 
@@ -306,20 +306,20 @@ These are reported as outcomes rather than assumed. Occluding one side of a vehi
 
 40,000 train / 12,000 test PCam patches.
 
-**The group is C4, for a measured reason.** Rotating an image by a generic angle is not an exact group action on a pixel grid: a rotate-then-unrotate round trip leaves 0.0533 mean absolute error at 0.4 rad against an image standard deviation of 0.2490, versus 0.0e+00 at a quarter turn. A continuous study would have measured resampling, not canonicalization.
+**The group is C4, for a measured reason.** Rotating an image by a generic angle is not an exact group action on a pixel grid: a rotate-then-unrotate round trip leaves 0.0535 mean absolute error at 0.4 rad against an image standard deviation of 0.2580, versus 0.0e+00 at a quarter turn. A continuous study would have measured resampling, not canonicalization.
 
 | method | acc | AUROC | C4 consistency | rep $S$ p95 | pred $S$ p95 | $\rho$(rep,pred) | evals |
 |---|---|---|---|---|---|---|---|
-| no-canon | 0.8303 | 0.9124 | 0.8195 | 1.0000 | 0.0215 | -0.008 | 1 |
-| augment-c4 | 0.7977 | 0.8802 | 0.8830 | 1.0000 | 0.0270 | 0.004 | 1 |
-| c4-hard | 0.8065 | 0.8919 | 0.9999 | 1.0000 | 0.0246 | 0.033 | 1 |
-| c4-boltzmann=0.05 | 0.7753 | 0.8720 | 1.0000 | 2.4795 | 0.0275 | 0.171 | 1 |
-| c4-boltzmann=0.5 | 0.7358 | 0.8463 | 1.0000 | 1.1126 | 0.0164 | 0.111 | 1 |
-| c4-average | 0.7375 | 0.8226 | 1.0000 | 0.5090 | 0.0118 | -0.000 | 1 |
-| c4-equivariant | 0.7984 | 0.9028 | 1.0000 | 1.0000 | 0.0203 | -0.001 | 4 |
-| cont-hard-orientation | 0.7759 | 0.8775 | 0.9139 | 11.9346 | 0.0351 | 0.236 | 1 |
-| cont-relaxed=0.1 | 0.8133 | 0.8971 | 0.8416 | 9.5808 | 0.0322 | 0.156 | 1 |
-| cont-rot-average=8 | 0.7271 | 0.7876 | 1.0000 | 0.3090 | 0.0083 | 0.023 | 1 |
+| no-canon | 0.8054 | 0.8950 | 0.7842 | 1.0000 | 0.0204 | -0.015 | 1 |
+| augment-c4 | 0.8113 | 0.8995 | 0.9165 | 1.0000 | 0.0203 | -0.005 | 1 |
+| c4-hard | 0.7985 | 0.8865 | 1.0000 | 1.0000 | 0.0238 | 0.047 | 1 |
+| c4-boltzmann=0.05 | 0.7941 | 0.8849 | 0.9999 | 2.5680 | 0.0319 | 0.176 | 1 |
+| c4-boltzmann=0.5 | 0.7577 | 0.8460 | 1.0000 | 1.1067 | 0.0199 | 0.130 | 1 |
+| c4-average | 0.6362 | 0.7069 | 1.0000 | 0.5091 | 0.0121 | -0.000 | 1 |
+| c4-equivariant | 0.8041 | 0.8963 | 1.0000 | 1.0000 | 0.0147 | -0.008 | 4 |
+| cont-hard-orientation | 0.7905 | 0.8895 | 0.9002 | 11.7668 | 0.0482 | 0.377 | 1 |
+| cont-relaxed=0.1 | 0.7853 | 0.8715 | 0.8303 | 9.6524 | 0.0257 | 0.210 | 1 |
+| cont-rot-average=8 | 0.7470 | 0.8355 | 1.0000 | 0.3091 | 0.0079 | 0.005 | 1 |
 
 ### Answering §18: propagate or masked?
 
@@ -329,22 +329,22 @@ $\rho$(rep, pred) is the scale-free statistic: it asks whether patches whose can
 
 40,000 jets (28,000 train / 12,000 test), top-32 particles by $p_T$.
 
-**Population geometry, and the sharpest cross-domain contrast in this report.** The normalised tie gap has median 0.000277: $P(<$1e-05$)$=0.310 · $P(<$1e-04$)$=0.382 · $P(<$1e-03$)$=0.789 · $P(<$1e-02$)$=1.000 · $P(<$1e-01$)$=1.000. Real jets sit essentially *always* near the permutation singular set, because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum; jets almost always approach theirs. The topology is the same in both cases -- what differs is how much probability mass the data places near the singular set, which is exactly the distinction the manuscript draws.
+**Population geometry, and the sharpest cross-domain contrast in this report.** The normalised tie gap has median 0.000286: $P(<$1e-05$)$=0.310 · $P(<$1e-04$)$=0.379 · $P(<$1e-03$)$=0.783 · $P(<$1e-02$)$=1.000 · $P(<$1e-01$)$=1.000. Real jets sit essentially *always* near the permutation singular set, because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum; jets almost always approach theirs. The topology is the same in both cases -- what differs is how much probability mass the data places near the singular set, which is exactly the distinction the manuscript draws.
 
 Permuting a set is an **exact** group action, so unlike the image case there is no resampling floor and an invariant method's consistency really is 1.
 
 | method | $\tau$ | acc | AUROC | perm consistency | rep $S$ p95 | $\rho$(rep,$1/\Delta$) | $\rho$(rep,pred) |
 |---|---|---|---|---|---|---|---|
-| no-canon | - | 0.7176 | 0.7863 | 0.0966 | 1.0000 | -0.129 | 0.046 |
-| augment-perm | - | 0.6698 | 0.7231 | 0.9082 | 1.0000 | -0.129 | -0.051 |
-| hard-sort | - | 0.7110 | 0.7780 | 1.0000 | 29.3282 | -0.176 | 0.520 |
-| soft-sort=tau=0.001 | 0.001 | 0.7076 | 0.7735 | 1.0000 | 24.9445 | -0.228 | 0.459 |
-| soft-sort=tau=0.01 | 0.01 | 0.7131 | 0.7812 | 1.0000 | 8.2345 | -0.243 | 0.307 |
-| soft-sort=tau=0.05 | 0.05 | 0.7198 | 0.7928 | 1.0000 | 2.2518 | -0.205 | 0.241 |
-| soft-sort=tau=0.2 | 0.2 | 0.7259 | 0.7946 | 1.0000 | 0.9711 | -0.060 | 0.286 |
-| soft-sort=tau=1.0 | 1.0 | 0.7183 | 0.7839 | 1.0000 | 0.6493 | 0.533 | 0.233 |
-| deepsets | - | 0.6692 | 0.7300 | 1.0000 | 1.0000 | -0.129 | 0.004 |
-| set-transformer | - | 0.8214 | 0.9011 | 1.0000 | 1.0000 | -0.129 | 0.106 |
+| no-canon | - | 0.7142 | 0.7780 | 0.0710 | 1.0000 | -0.127 | 0.041 |
+| augment-perm | - | 0.6739 | 0.7269 | 0.9128 | 1.0000 | -0.127 | -0.088 |
+| hard-sort | - | 0.6910 | 0.7419 | 1.0000 | 29.3754 | -0.164 | 0.530 |
+| soft-sort=tau=0.001 | 0.001 | 0.7010 | 0.7687 | 1.0000 | 24.6614 | -0.212 | 0.558 |
+| soft-sort=tau=0.01 | 0.01 | 0.7227 | 0.7808 | 1.0000 | 8.1485 | -0.227 | 0.347 |
+| soft-sort=tau=0.05 | 0.05 | 0.7193 | 0.7796 | 1.0000 | 2.2582 | -0.186 | 0.246 |
+| soft-sort=tau=0.2 | 0.2 | 0.7311 | 0.7957 | 1.0000 | 0.9731 | -0.040 | 0.299 |
+| soft-sort=tau=1.0 | 1.0 | 0.7216 | 0.7788 | 1.0000 | 0.6517 | 0.550 | 0.315 |
+| deepsets | - | 0.6797 | 0.7311 | 1.0000 | 1.0000 | -0.127 | -0.086 |
+| set-transformer | - | 0.8484 | 0.9270 | 1.0000 | 1.0000 | -0.127 | 0.088 |
 
 ## 8. Empirical Pareto frontier
 
