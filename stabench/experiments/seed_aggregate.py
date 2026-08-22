@@ -191,3 +191,91 @@ def run(*, seed=0, device=None, out_root="runs", quick=False, final=False,
         allow_dirty=False, report_dir="reports", require_final=True):
     return build(out_root=out_root, report_dir=report_dir,
                  require_final=require_final)
+
+def seed_cell(name, manifest, out_root="runs"):
+    """Seed(s) behind one provenance-table row.
+
+    A provenance table lists the newest run per experiment, so for a
+    seed-replicated experiment a bare seed number reads as though only that one
+    seed was run.  For those experiments list every final seed present and say
+    which directory the row names.  Shared by every report so they cannot
+    disagree about how many seeds exist.
+    """
+    seed = manifest.get("seed")
+    if name not in AGGREGATED:
+        return str(seed)
+    try:
+        by_seed, _ = collect(name, out_root, require_final=True)
+    except Exception:
+        return str(seed)
+    got = sorted(by_seed)
+    if len(got) <= 1:
+        return str(seed)
+    return (", ".join(str(x) for x in got)
+            + f" (row shows {seed}; aggregated in "
+              "`reports/seed_aggregation.json`)")
+
+
+# experiment -> (baseline arm, metric, human label) for the paired contrast
+PAIRED = {
+    "waymo_retrieval": ("no-canon", "recall1", "Recall@1"),
+    "spice_energy_force": ("raw", "force.mae", "force MAE"),
+    "pcam": ("no-canon", "accuracy", "accuracy"),
+    "jetclass": ("no-canon", "accuracy", "accuracy"),
+}
+
+
+def seed_summary_markdown(out_root="runs", seeds=(0, 1, 2)):
+    """Compact multi-seed summary shared by every generated report.
+
+    Reports the paired within-seed contrast against each experiment's baseline
+    and flags any arm whose difference changes sign across seeds, because a
+    single-seed number for such an arm is not evidence of a direction.
+    """
+    blocks = []
+    for exp, (base, metric, label) in PAIRED.items():
+        agg = aggregate(exp, out_root, require_final=True, seeds=seeds)
+        if not agg["seeds_present"]:
+            continue
+        try:
+            pw = paired_within_seed(exp, base, out_root=out_root, metric=metric)
+        except Exception:
+            continue
+        rows, flips = [], []
+        for meth, d in pw.get("per_seed", {}).items():
+            n = d.get("_n_seeds", 0)
+            if n < 2:
+                continue
+            per = [d[k] for k in sorted(k for k in d if not k.startswith("_"))]
+            stable = all(x > 0 for x in per) or all(x < 0 for x in per)
+            if not stable:
+                flips.append(meth)
+            rows.append((abs(d["_mean"]), meth, d["_mean"], d["_std"], per,
+                         stable, n))
+        if not rows:
+            continue
+        rows.sort(key=lambda r: -r[0])
+        hdr = (f"| arm | mean $\\Delta$ {label} vs `{base}` | across-seed std "
+               "| per-seed | seeds | sign stable |")
+        body = [hdr, "|---|---|---|---|---|---|"]
+        for _, meth, mu, sd, per, stable, n in rows:
+            body.append(f"| {meth} | {mu:+.4f} | {sd:.4f} | "
+                        + " ".join(f"{x:+.4f}" for x in per)
+                        + f" | {n} | {'yes' if stable else '**no**'} |")
+        note = (f"\n\nSeeds present: {agg['seeds_present']}"
+                + (f", missing {agg['seeds_missing']}"
+                   if agg["seeds_missing"] else "")
+                + ". Differences are formed **within** each seed and then "
+                "summarised; examples are never pooled across seeds, since "
+                "seeds share their test set. ")
+        if flips:
+            note += ("Arms with **no seed-robust direction** on this metric -- "
+                     "their difference changes sign across seeds, so any "
+                     "single-seed ranking among them is noise: "
+                     + ", ".join(f"`{m}`" for m in flips) + ".")
+        else:
+            note += "Every arm keeps its sign across all seeds."
+        blocks.append(f"**{exp}**\n\n" + "\n".join(body) + note)
+    if not blocks:
+        return ""
+    return ("\n\n".join(blocks))

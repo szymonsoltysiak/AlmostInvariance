@@ -24,6 +24,7 @@ import os
 import numpy as np
 
 from .. import report
+from . import seed_aggregate as _SA
 from .paper_artifacts import SOURCES, latest_runs
 
 FORBIDDEN = [
@@ -229,29 +230,6 @@ def dissociation(A3, A3p):
         "contrast as an estimate of the other's.")
 
 
-def _seed_cell(name, manifest, out_root):
-    """Seed(s) behind a table row.
-
-    The table lists the newest run per experiment, so for a seed-replicated
-    experiment a bare seed number would read as though only that one seed was
-    run.  For those experiments list every final seed present and mark which
-    directory the row names.
-    """
-    from . import seed_aggregate as SA
-    seed = manifest.get("seed")
-    if name not in SA.AGGREGATED:
-        return str(seed)
-    try:
-        by_seed, _ = SA.collect(name, out_root, require_final=True)
-    except Exception:
-        return str(seed)
-    got = sorted(by_seed)
-    if len(got) <= 1:
-        return str(seed)
-    return (", ".join(str(x) for x in got)
-            + f" (row shows {seed}; aggregated in `reports/seed_aggregation.json`)")
-
-
 def _appendix_seed_note(out_root):
     """Seed stability of the two quantities the appendix claims rest on.
 
@@ -341,7 +319,7 @@ def final_experiments(out_root, path):
             f"| {name} | `{os.path.basename(runs[name]['dir'])}` | "
             f"`{str(gi.get('commit'))[:10]}` | "
             f"{'clean' if not gi.get('dirty') else '**DIRTY**'} | "
-            f"{_seed_cell(name, m, out_root)} | "
+            f"{_SA.seed_cell(name, m, out_root)} | "
             f"{'yes' if m.get('final') else 'no'} |")
     body = (
         "Every final run refuses to start from a dirty working tree, so each "

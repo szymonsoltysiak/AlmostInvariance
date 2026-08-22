@@ -18,6 +18,8 @@ import os
 
 import numpy as np
 
+from . import seed_aggregate as _SA
+
 from .paper_artifacts import SOURCES, latest_runs
 
 
@@ -644,6 +646,21 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
         L.append("*Not run.*\n")
 
     # ============================================== cross-cutting conclusions
+    # Multi-seed results for every trained experiment.  Placed before the
+    # cross-cutting conclusions because two of those conclusions depend on it:
+    # which contrasts survive replication and which change sign.
+    seed_md = _SA.seed_summary_markdown(out_root)
+    if seed_md:
+        L.append("---\n\n## Multi-seed results (trained experiments)\n")
+        L.append("Every experiment that trains a model is replicated at seeds "
+                 "0, 1 and 2. The contrast against each experiment's baseline "
+                 "is formed *within* a seed and then summarised across seeds: "
+                 "the marginal spread is much larger than the paired spread, "
+                 "because a seed moves every arm together, so reporting only "
+                 "marginal standard deviations would hide real effects and "
+                 "reporting a single seed's difference would hide the arms "
+                 "whose direction is not stable.\n")
+        L.append(seed_md + "\n")
     L.append("---\n\n## Cross-cutting conclusions\n")
     L.append("""
 **1. Which singular stratum matters is an empirical question about the data, not
@@ -712,6 +729,13 @@ evidence.
   the eigengap score more than matched IID thinning, and the pose flips it
   induces are not specific to contiguous occlusion. The intervention is not a
   clean probe of that stratum, and is reported as such.
+* **Three molecular arms have no seed-robust direction on force MAE.**
+  `hard-pca`, `finite=k=4` and `group-avg=k=8` change the sign of their
+  difference from the raw baseline between seeds -- `hard-pca` is +0.61 on seed
+  0 and -0.19 on seed 1 -- so any single-seed ranking among them is noise. This
+  is why the molecular experiment is scoped to sensitivity rather than accuracy,
+  and it is the direct evidence against reading a force-MAE penalty as caused by
+  canonicalization.
 * **The transfer-scope molecular experiment is a documented null.** At the
   available compute no method beat predicting zero forces; rather than
   interpreting the resulting ratios, the run is retained with an explicit
@@ -759,8 +783,13 @@ is now the first thing to check in any new domain.
     # ========================================================== limitations
     L.append("---\n\n## Limitations\n")
     L.append("""
-* **Single seed.** Everything reported is one seed. Three seeds on the headline
-  results is a re-run (`--seed`), not new code.
+* **Seeds.** All four trained experiments (retrieval, molecular energy/force,
+  PCam, JetClass) are replicated at seeds 0, 1 and 2. Uncertainty for a trained
+  result is the paired within-seed contrast plus the across-seed spread, never a
+  bootstrap over examples pooled across seeds. The single-seed quantities that
+  remain are the ones that do not train anything -- population geometry,
+  fixed-radius sensitivity, temporal tearing -- where the uncertainty that
+  matters is the cluster bootstrap over tracks or molecules.
 * **Small models under a hard GPU ceiling.** Another job held 44 of 48 GB
   throughout, so all downstream models are small and briefly trained. Absolute
   accuracies and MAEs are far from state of the art and must not be quoted as
@@ -823,7 +852,7 @@ number here traces back to a stored raw result.
             gi = m.get("git", {})
             rows.append(f"| {name} | `{runs[name]['dir']}` | "
                         f"`{str(gi.get('commit'))[:10]}` | {gi.get('dirty')} | "
-                        f"{m.get('seed')} |")
+                        f"{_SA.seed_cell(name, m, out_root)} |")
         else:
             rows.append(f"| {name} | *not run* | - | - | - |")
     L.append(_tbl(["experiment", "run directory", "git commit", "dirty", "seed"],

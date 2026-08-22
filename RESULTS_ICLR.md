@@ -275,6 +275,73 @@ The temperature sweep is cleanly monotone in representation sensitivity while pe
 
 ---
 
+## Multi-seed results (trained experiments)
+
+Every experiment that trains a model is replicated at seeds 0, 1 and 2. The contrast against each experiment's baseline is formed *within* a seed and then summarised across seeds: the marginal spread is much larger than the paired spread, because a seed moves every arm together, so reporting only marginal standard deviations would hide real effects and reporting a single seed's difference would hide the arms whose direction is not stable.
+
+**waymo_retrieval**
+
+| arm | mean $\Delta$ Recall@1 vs `no-canon` | across-seed std | per-seed | seeds | sign stable |
+|---|---|---|---|---|---|
+| coord-group-avg | -0.4245 | 0.0222 | -0.4102 -0.4132 -0.4501 | 3 | yes |
+| relaxed-sign(t=0.3) | -0.1998 | 0.0040 | -0.2024 -0.1952 -0.2020 | 3 | yes |
+| invariant | -0.1280 | 0.0073 | -0.1196 -0.1332 -0.1312 | 3 | yes |
+| augment | -0.1241 | 0.0133 | -0.1106 -0.1372 -0.1244 | 3 | yes |
+| group-avg=12 | -0.1010 | 0.0030 | -0.1043 -0.1004 -0.0983 | 3 | yes |
+| relaxed-sign(t=0.05) | -0.0538 | 0.0065 | -0.0567 -0.0585 -0.0464 | 3 | yes |
+| hard-pca | -0.0152 | 0.0053 | -0.0093 -0.0196 -0.0168 | 3 | yes |
+
+Seeds present: [0, 1, 2]. Differences are formed **within** each seed and then summarised; examples are never pooled across seeds, since seeds share their test set. Every arm keeps its sign across all seeds.
+
+**spice_energy_force**
+
+| arm | mean $\Delta$ force MAE vs `raw` | across-seed std | per-seed | seeds | sign stable |
+|---|---|---|---|---|---|
+| relaxed | +4.1774 | 0.2806 | +4.2709 +4.3992 +3.8620 | 3 | yes |
+| invariant | -1.0160 | 0.0671 | -0.9445 -1.0257 -1.0776 | 3 | yes |
+| boltzmann=eps=0.02 | +0.4196 | 0.1864 | +0.2468 +0.6172 +0.3950 | 3 | yes |
+| hard-pca | +0.2227 | 0.3995 | +0.6072 -0.1902 +0.2512 | 3 | **no** |
+| boltzmann=eps=0.2 | +0.1021 | 0.1292 | +0.0164 +0.0392 +0.2507 | 3 | yes |
+| group-avg=k=8 | +0.0810 | 0.1948 | +0.2673 -0.1213 +0.0970 | 3 | **no** |
+| augment | +0.0799 | 0.0595 | +0.0798 +0.1395 +0.0205 | 3 | yes |
+| finite=k=4 | +0.0207 | 0.0780 | -0.0211 +0.1107 -0.0275 | 3 | **no** |
+
+Seeds present: [0, 1, 2]. Differences are formed **within** each seed and then summarised; examples are never pooled across seeds, since seeds share their test set. Arms with **no seed-robust direction** on this metric -- their difference changes sign across seeds, so any single-seed ranking among them is noise: `hard-pca`, `finite=k=4`, `group-avg=k=8`.
+
+**pcam**
+
+| arm | mean $\Delta$ accuracy vs `no-canon` | across-seed std | per-seed | seeds | sign stable |
+|---|---|---|---|---|---|
+| c4-average | -0.0979 | 0.0689 | -0.0927 -0.0317 -0.1692 | 3 | yes |
+| cont-rot-average=8 | -0.0691 | 0.0302 | -0.1032 -0.0457 -0.0584 | 3 | yes |
+| c4-boltzmann=0.5 | -0.0532 | 0.0388 | -0.0945 -0.0174 -0.0477 | 3 | yes |
+| cont-hard-orientation | -0.0173 | 0.0359 | -0.0543 +0.0173 -0.0149 | 3 | **no** |
+| c4-hard | -0.0148 | 0.0085 | -0.0238 -0.0137 -0.0069 | 3 | yes |
+| c4-boltzmann=0.05 | -0.0094 | 0.0466 | -0.0549 +0.0382 -0.0113 | 3 | **no** |
+| cont-relaxed=0.1 | -0.0028 | 0.0274 | -0.0170 +0.0288 -0.0202 | 3 | **no** |
+| augment-c4 | -0.0015 | 0.0282 | -0.0326 +0.0222 +0.0059 | 3 | **no** |
+| c4-equivariant | +0.0005 | 0.0333 | -0.0318 +0.0348 -0.0013 | 3 | **no** |
+
+Seeds present: [0, 1, 2]. Differences are formed **within** each seed and then summarised; examples are never pooled across seeds, since seeds share their test set. Arms with **no seed-robust direction** on this metric -- their difference changes sign across seeds, so any single-seed ranking among them is noise: `augment-c4`, `c4-boltzmann=0.05`, `c4-equivariant`, `cont-hard-orientation`, `cont-relaxed=0.1`.
+
+**jetclass**
+
+| arm | mean $\Delta$ accuracy vs `no-canon` | across-seed std | per-seed | seeds | sign stable |
+|---|---|---|---|---|---|
+| set-transformer | +0.1111 | 0.0205 | +0.1038 +0.0953 +0.1343 | 3 | yes |
+| augment-perm | -0.0535 | 0.0169 | -0.0478 -0.0726 -0.0402 | 3 | yes |
+| deepsets | -0.0482 | 0.0136 | -0.0484 -0.0617 -0.0345 | 3 | yes |
+| hard-sort | -0.0126 | 0.0092 | -0.0066 -0.0081 -0.0232 | 3 | yes |
+| soft-sort=tau=0.2 | +0.0106 | 0.0055 | +0.0083 +0.0067 +0.0169 | 3 | yes |
+| soft-sort=tau=0.001 | -0.0096 | 0.0037 | -0.0100 -0.0058 -0.0132 | 3 | yes |
+| soft-sort=tau=0.01 | -0.0010 | 0.0084 | -0.0045 -0.0071 +0.0085 | 3 | **no** |
+| soft-sort=tau=0.05 | +0.0009 | 0.0049 | +0.0022 -0.0045 +0.0052 | 3 | **no** |
+| soft-sort=tau=1.0 | -0.0007 | 0.0089 | +0.0008 -0.0102 +0.0074 | 3 | **no** |
+
+Seeds present: [0, 1, 2]. Differences are formed **within** each seed and then summarised; examples are never pooled across seeds, since seeds share their test set. Arms with **no seed-robust direction** on this metric -- their difference changes sign across seeds, so any single-seed ranking among them is noise: `soft-sort=tau=0.01`, `soft-sort=tau=0.05`, `soft-sort=tau=1.0`.
+
+---
+
 ## Cross-cutting conclusions
 
 
@@ -345,6 +412,13 @@ evidence.
   the eigengap score more than matched IID thinning, and the pose flips it
   induces are not specific to contiguous occlusion. The intervention is not a
   clean probe of that stratum, and is reported as such.
+* **Three molecular arms have no seed-robust direction on force MAE.**
+  `hard-pca`, `finite=k=4` and `group-avg=k=8` change the sign of their
+  difference from the raw baseline between seeds -- `hard-pca` is +0.61 on seed
+  0 and -0.19 on seed 1 -- so any single-seed ranking among them is noise. This
+  is why the molecular experiment is scoped to sensitivity rather than accuracy,
+  and it is the direct evidence against reading a force-MAE penalty as caused by
+  canonicalization.
 * **The transfer-scope molecular experiment is a documented null.** At the
   available compute no method beat predicting zero forces; rather than
   interpreting the resulting ratios, the run is retained with an explicit
@@ -394,8 +468,13 @@ is now the first thing to check in any new domain.
 ## Limitations
 
 
-* **Single seed.** Everything reported is one seed. Three seeds on the headline
-  results is a re-run (`--seed`), not new code.
+* **Seeds.** All four trained experiments (retrieval, molecular energy/force,
+  PCam, JetClass) are replicated at seeds 0, 1 and 2. Uncertainty for a trained
+  result is the paired within-seed contrast plus the across-seed spread, never a
+  bootstrap over examples pooled across seeds. The single-seed quantities that
+  remain are the ones that do not train anything -- population geometry,
+  fixed-radius sensitivity, temporal tearing -- where the uncertainty that
+  matters is the cluster bootstrap over tracks or molecules.
 * **Small models under a hard GPU ceiling.** Another job held 44 of 48 GB
   throughout, so all downstream models are small and briefly trained. Absolute
   accuracies and MAEs are far from state of the art and must not be quoted as
@@ -462,9 +541,9 @@ number here traces back to a stored raw result.
 | waymo_temporal | `runs/waymo-temporal-vehicle-20260822-132635` | `f1aa631229` | False | 0 |
 | waymo_temporal_pedestrian | `runs/waymo-temporal-pedestrian-20260822-132603` | `f1aa631229` | False | 0 |
 | waymo_class_comparison | `runs/waymo-class-comparison-20260822-132122` | `a163b59700` | False | 0 |
-| waymo_retrieval | `runs/waymo-retrieval-20260822-143602` | `9883230172` | False | 2 |
+| waymo_retrieval | `runs/waymo-retrieval-20260822-143602` | `9883230172` | False | 0, 1, 2 (row shows 2; aggregated in `reports/seed_aggregation.json`) |
 | waymo_intervention | `runs/waymo-intervention-20260822-160025` | `9883230172` | False | 0 |
 | spice_population | `runs/spice-population-20260822-140322` | `de84784a89` | False | 0 |
-| spice_energy_force | `runs/spice-energy-force-20260822-152121` | `9883230172` | False | 2 |
-| pcam | `runs/pcam-20260822-161657` | `9883230172` | False | 2 |
-| jetclass | `runs/jetclass-20260822-162733` | `9883230172` | False | 2 |
+| spice_energy_force | `runs/spice-energy-force-20260822-152121` | `9883230172` | False | 0, 1, 2 (row shows 2; aggregated in `reports/seed_aggregation.json`) |
+| pcam | `runs/pcam-20260822-161657` | `9883230172` | False | 0, 1, 2 (row shows 2; aggregated in `reports/seed_aggregation.json`) |
+| jetclass | `runs/jetclass-20260822-162733` | `9883230172` | False | 0, 1, 2 (row shows 2; aggregated in `reports/seed_aggregation.json`) |

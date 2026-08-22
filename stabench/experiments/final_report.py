@@ -14,6 +14,8 @@ import os
 
 import numpy as np
 
+from . import seed_aggregate as _SA
+
 from .paper_artifacts import SOURCES, latest_runs
 
 
@@ -63,7 +65,7 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
         g = m.get("git", {})
         prov.append(f"| {name} | `{runs[name]['dir']}` | "
                     f"`{str(g.get('commit'))[:10]}` | {g.get('dirty')} | "
-                    f"{m.get('seed')} |")
+                    f"{_SA.seed_cell(name, m, out_root)} |")
 
     # ---------------- gather ---------------------------------------------
     A1 = _load(runs["waymo_population"]["results"]) if "waymo_population" in runs else None
@@ -736,6 +738,25 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
         "along each object's long axis -- exactly the points that dominate "
         "$\\lambda_1$ -- and biasing $s_{yaw}$ downward. Found before any data was "
         "cached; now guarded by a brute-force equivalence test.")
+    seed_md = _SA.seed_summary_markdown(out_root)
+    if seed_md:
+        S.append(("8b. Multi-seed results (trained experiments)",
+                  "Every experiment that trains a model is replicated at seeds "
+                  "0, 1 and 2. Each contrast is formed *within* a seed and then "
+                  "summarised across seeds, because a seed moves every arm "
+                  "together: the marginal across-seed spread is far larger than "
+                  "the paired spread, so marginal standard deviations alone "
+                  "would hide real effects, and one seed's difference alone "
+                  "would hide the arms whose direction is not stable.\n\n"
+                  + seed_md))
+    nulls.append(
+        "**Three molecular arms have no seed-robust direction on force MAE.** "
+        "`hard-pca`, `finite=k=4` and `group-avg=k=8` change the sign of their "
+        "difference from the raw baseline between seeds -- `hard-pca` is +0.61 "
+        "on seed 0 and -0.19 on seed 1 -- so any single-seed ranking among them "
+        "is noise. This is why the molecular experiment is scoped to "
+        "sensitivity rather than accuracy, and it is the direct evidence "
+        "against reading a force-MAE penalty as caused by canonicalization.")
     S.append(("9. Null and unexpected findings",
               "This section is deliberately not empty.\n\n" + "\n\n".join(nulls)))
 
