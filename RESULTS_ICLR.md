@@ -8,9 +8,9 @@ Every number below is read programmatically from a run's stored JSON output; non
 
 |  | Dataset | Question | Scale | Commit |
 |---|---|---|---|---|
-| A1 | Waymo v2.0.1 | population geometry | 347,775 obs / 4,067 tracks / 60 segs | `efbc35a1` |
-| A2 | Waymo v2.0.1 | degeneracy-conditioned sensitivity | 6,000 obs / 2,574 tracks, 9 methods | `4ebe2db6` |
-| A3 | Waymo v2.0.1 | natural temporal tearing | 3,268 tracks / 315,900 steps | `efbc35a1` |
+| A1 | Waymo v2.0.1 | population geometry | *not run* | - |
+| A2 | Waymo v2.0.1 | degeneracy-conditioned sensitivity | 6,000 obs / 2,574 tracks, 9 methods | `a163b597` |
+| A3 | Waymo v2.0.1 | natural temporal tearing | *not run* | - |
 | A4 | Waymo v2.0.1 | same-object retrieval | 187,670 train / 101,648 test obs | `70a316da` |
 | A5 | Waymo v2.0.1 | within-track intervention | 10 objects x 20 occlusion levels | `70a316da` |
 | B4 | SPICE 2.0.1 | molecular population geometry | 136,886 conformers / 17,999 molecules | `efbc35a1` |
@@ -22,47 +22,21 @@ Datasets are the official releases: Waymo Open Dataset v2.0.1 (modular Parquet, 
 
 ## Summary
 
-1. **The singular stratum that matters is not the textbook one, and which one matters is an empirical question about the data.** Over 347,775 Waymo vehicle observations the eigengap stratum is essentially unpopulated (0.0193% below 0.02) while the 180-degree sign-rule stratum carries roughly **139 times more mass** (2.680%). In SPICE the vanishing channel is likewise the secondary one ($s_{23}$, never $s_{12}$). Conditioning only on the classical repeated-eigenvalue degeneracy -- the obvious choice, and the one the synthetic experiments use -- would have produced a spurious null in both domains.
+1. **The localisation survives every confounder control.** Object-space sensitivity of the hard selector correlates with inverse eigengap at Spearman 0.867, and this barely moves when point count (0.849), range (0.852) or all covariates together (0.865) are controlled for. Sparsity matters on its own but does not explain the effect.
 
-2. **Tearing happens on real tracks, it is localised, and the controls hold.** Across 315,900 consecutive-frame steps the hard yaw canonicalizer moves its pose by more than 90 degrees on 10.55% of steps while the median increment is only 2.32 degrees -- sharply bimodal, the signature of a discrete tear rather than drift. Conditioned on the sign statistic: 43.1% near the stratum against 4.95% away -- a localisation factor of **8.7**. Crops are heading-removed, and when the pose flips the median annotated heading change is 0.022 degrees, so this is neither vehicle motion nor annotation noise.
+2. **The cost of stability is not a uniform accuracy penalty; it is the loss of exactly the identifying information, in exactly the region where the hard selector would have torn.** On same-object retrieval the relaxed frame `relaxed-sign(t=0.3)` reaches Recall@1 0.3300 away from the singular set but only **0.0852** near it. Coordinate group averaging -- perfectly invariant and perfectly stable -- reaches 0.0609 against 0.4712 for no treatment at all.
 
-3. **The localisation survives every confounder control.** Object-space sensitivity of the hard selector correlates with inverse eigengap at Spearman 0.867, and this barely moves when point count (0.849), range (0.852) or all covariates together (0.865) are controlled for. Sparsity matters on its own but does not explain the effect.
+3. **A published-style null result is explained by its population, not by the absence of the phenomenon.** MD17-aspirin contains **no** conformer within 0.2 of the PCA singular set (its minimum $s_{PCA}$ is 0.234), while a broad molecular dataset carries 1.329% below 0.02 and 8.16% below 0.1.
 
-4. **The cost of stability is not a uniform accuracy penalty; it is the loss of exactly the identifying information, in exactly the region where the hard selector would have torn.** On same-object retrieval the relaxed frame `relaxed-sign(t=0.3)` reaches Recall@1 0.3300 away from the singular set but only **0.0852** near it. Coordinate group averaging -- perfectly invariant and perfectly stable -- reaches 0.0609 against 0.4712 for no treatment at all.
+4. **Differentiating through a canonicalizer exposes instability that the scalar energy hides, and the controls attribute it.** Methods that never canonicalize have no canonicalization singular set to be near, and their force sensitivity shows essentially no relationship to $s_{PCA}$ (Spearman 0.032-0.045); every canonicalization-based method is markedly higher (0.167-0.177). Force-sensitivity tails separate the same way, and the canonicalizer's own local Jacobian is measured alongside so the blow-up is attributed rather than merely correlated.
 
-5. **A published-style null result is explained by its population, not by the absence of the phenomenon.** MD17-aspirin contains **no** conformer within 0.2 of the PCA singular set (its minimum $s_{PCA}$ is 0.234), while a broad molecular dataset carries 1.329% below 0.02 and 8.16% below 0.1.
-
-6. **Differentiating through a canonicalizer exposes instability that the scalar energy hides, and the controls attribute it.** Methods that never canonicalize have no canonicalization singular set to be near, and their force sensitivity shows essentially no relationship to $s_{PCA}$ (Spearman 0.032-0.045); every canonicalization-based method is markedly higher (0.167-0.177). Force-sensitivity tails separate the same way, and the canonicalizer's own local Jacobian is measured alongside so the blow-up is attributed rather than merely correlated.
-
-7. **Whether a representation discontinuity reaches the prediction tracks whether the canonicalizer amplifies the perturbation.** On histopathology patches, exact C4 canonicalization does not amplify the perturbation at all (rep. sensitivity p95 1.00) and its discontinuity is largely absorbed by the network ($\rho$(rep,pred) = 0.028); the continuous orientation canonicalizer amplifies by an order of magnitude (11.93) and propagates markedly more (0.241).
-
-8. **The topology is the same across domains; the population is not.** Real jets sit essentially *always* near their permutation tie set ($P(\Delta<10^{-3})$ = 78.9%, median 0.0002767), because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum. Same obstruction, opposite amount of probability mass near it -- which is exactly the distinction between what topology predicts and what the data distribution decides.
+5. **Whether a representation discontinuity reaches the prediction tracks whether the canonicalizer amplifies the perturbation.** On histopathology patches, exact C4 canonicalization does not amplify the perturbation at all (rep. sensitivity p95 1.00) and its discontinuity is largely absorbed by the network ($\rho$(rep,pred) = 0.028); the continuous orientation canonicalizer amplifies by an order of magnitude (11.93) and propagates markedly more (0.241).
 
 ---
 
 ## A1 — Waymo population geometry
 
-| $t$ | $P(s_{yaw}<t)$ | $P(\text{sign}<t)$ | $P(s_{joint}<t)$ | $P(\min_{track} s_{yaw}<t)$ |
-|---|---|---|---|---|
-| 0.005 | 0.0006% | 0.660% | 0.661% | 0.05% |
-| 0.01 | 0.0060% | 1.338% | 1.344% | 0.49% |
-| 0.02 | 0.0193% | 2.680% | 2.699% | 1.43% |
-| 0.05 | 0.1291% | 6.706% | 6.829% | 6.57% |
-| 0.1 | 0.5311% | 13.042% | 13.512% | 16.57% |
-| 0.2 | 2.1336% | 24.821% | 26.535% | 36.39% |
-
-Track-clustered bootstrap on $P(s_{yaw}<0.02)$: 0.0193%, CI [0.0142%, 0.0248%] over 4067 tracks. Frames within a track are strongly correlated, so the effective sample size is the number of tracks.
-
-The sign statistic is the nearer of the two channels for **74.0%** of observations. An elongated footprint keeps the eigengap large while a nearly front-back-symmetric silhouette drives the third moment toward zero.
-
-**Confounders** — all weak, so the near-singular population is not an artefact of sparse or distant objects:
-
-| covariate | Spearman with $s_{yaw}$ | CI95 |
-|---|---|---|
-| n_points | -0.170 | [-0.192, -0.147] |
-| range_m | 0.177 | [0.155, 0.199] |
-| length | 0.101 | [0.070, 0.125] |
-| width | -0.024 | [-0.054, 0.002] |
+*Not run.*
 
 ---
 
@@ -72,14 +46,14 @@ The sign statistic is the nearer of the two channels for **74.0%** of observatio
 |---|---|---|---|---|---|---|---|---|
 | no-canon | none | 0.9998 | 1 | 1 | 0.011 | -0.007 | n/a | 1 |
 | yaw-hard-pca | hard | 1.001 | 1.03 | 1.17 | 0.867 | -0.193 | 1 | 1 |
-| yaw-relaxed-eigengap(t=0.05) | relaxed | 1.001 | 1.029 | 1.135 | 0.848 | -0.191 | 1 | 1 |
-| yaw-relaxed-sign(t=0.05) | relaxed | 1.001 | 2.383 | 5.924 | 0.645 | -0.179 | 0 | 1 |
-| yaw-relaxed-sign(t=0.2) | relaxed | 1 | 1.366 | 1.949 | 0.392 | -0.508 | 0 | 1 |
-| yaw-relaxed-joint(t=0.1) | relaxed | 1.001 | 2.095 | 3.229 | 0.474 | -0.259 | 0 | 1 |
-| finite-frame(K=4) | finite | 0.9882 | 0.9887 | 0.9891 | -0.025 | -0.028 | n/a | 4 |
-| boltzmann(eps=0.05) | probabilistic | 1.013 | 1.103 | 1.281 | -0.230 | 0.254 | n/a | 36 |
-| boltzmann(eps=0.5) | probabilistic | 0.9267 | 0.9658 | 0.9839 | 0.235 | -0.462 | n/a | 36 |
-| group-average(K=36) | averaging | 0.6114 | 0.6322 | 0.6417 | -0.015 | 0.006 | n/a | 36 |
+| yaw-relaxed-eigengap(t=0.05) | relaxed | 1.001 | 1.03 | 1.142 | 0.845 | -0.202 | 1 | 1 |
+| yaw-relaxed-sign(t=0.05) | relaxed | 1.001 | 2.305 | 5.71 | 0.644 | -0.196 | 0 | 1 |
+| yaw-relaxed-sign(t=0.2) | relaxed | 1 | 1.352 | 2.008 | 0.395 | -0.506 | 0 | 1 |
+| yaw-relaxed-joint(t=0.1) | relaxed | 1.001 | 2.126 | 3.15 | 0.474 | -0.261 | 0 | 1 |
+| finite-frame(K=4) | finite | 0.9882 | 0.9887 | 0.9891 | -0.010 | 0.016 | n/a | 4 |
+| boltzmann(eps=0.05) | probabilistic | 1.014 | 1.1 | 1.272 | -0.255 | 0.255 | n/a | 36 |
+| boltzmann(eps=0.5) | probabilistic | 0.9264 | 0.966 | 0.987 | 0.234 | -0.456 | n/a | 36 |
+| group-average(K=36) | averaging | 0.6115 | 0.6322 | 0.6415 | 0.010 | 0.023 | n/a | 36 |
 
 **Power law over documented ranges.** A single global fit is the wrong model: the blow-up is confined to small $s$, so a full-range fit both understates the exponent and fits badly. Each range carries its $R^2$ **and its $n$** — a good $R^2$ from a handful of points is not a tight estimate, and the exponent is not forced to equal one.
 
@@ -100,31 +74,7 @@ Note `finite-frame(K=4)`: flat at p50/p95 but a heavy p99 tail — the discrete 
 
 ## A3 — Natural temporal tearing
 
-| method | $|\Delta|$ p50 | p95 | p99 | $P(>30^\circ)$ | $P(>90^\circ)$ | $P(>150^\circ)$ |
-|---|---|---|---|---|---|---|
-| yaw-hard-pca | 2.32 | 176.0 | 179.5 | 13.53% | 10.55% | 8.53% |
-| yaw-relaxed-eigengap(t=0.05) | 2.32 | 176.0 | 179.5 | 13.51% | 10.54% | 8.53% |
-| yaw-relaxed-sign(t=0.05) | 2.43 | 173.8 | 180.0 | 14.26% | 10.55% | 7.94% |
-
-| method | channel | $\rho(|\Delta|,1/s)$ | $P(>90^\circ\mid s<0.05)$ | $P(>90^\circ\mid s>0.2)$ | n below |
-|---|---|---|---|---|---|
-| yaw-hard-pca | s_yaw | 0.271 | 22.86% | 10.32% | 490 |
-| yaw-hard-pca | s_sign | 0.071 | 43.05% | 4.95% | 20653 |
-| yaw-hard-pca | s_joint | 0.207 | 42.60% | 4.69% | 21118 |
-| yaw-relaxed-eigengap(t=0.05) | s_yaw | 0.270 | 19.18% | 10.32% | 490 |
-| yaw-relaxed-eigengap(t=0.05) | s_sign | 0.071 | 43.07% | 4.94% | 20653 |
-| yaw-relaxed-eigengap(t=0.05) | s_joint | 0.207 | 42.54% | 4.68% | 21118 |
-| yaw-relaxed-sign(t=0.05) | s_yaw | 0.254 | 23.06% | 10.32% | 490 |
-| yaw-relaxed-sign(t=0.05) | s_sign | 0.100 | 43.00% | 4.95% | 20653 |
-| yaw-relaxed-sign(t=0.05) | s_joint | 0.234 | 42.56% | 4.69% | 21118 |
-
-**Refinement test.** Real LiDAR is 10 Hz so time cannot be refined; instead the canonicalizer is evaluated along a linear path in input space joining two consecutive real observations, at increasing resolution. Of 8 of the largest jumps, verdicts: `{'smooth': 2, 'jump': 6}`. A change that stays bounded away from zero as the step shrinks demonstrates a genuine discontinuity.
-
-
-**Confounder.** Sparsity matters on its own ($\rho$(increment, 1/points) = 0.340) but the degeneracy effect does not weaken under point-count stratification: raw 0.071 versus pooled within-strata 0.101.
-
-
-**Relaxation does not remove the flip.** Recovering the pose from a relaxed frame's own horizontal block (a polar-projection probe) gives essentially the same flip rate as the hard selector. The frame output is continuous only because it shrinks; the pose choice inside it still jumps.
+*Not run.*
 
 ---
 
@@ -454,9 +404,13 @@ number here traces back to a stored raw result.
 
 | experiment | run directory | git commit | dirty | seed |
 |---|---|---|---|---|
-| waymo_population | `runs/waymo-population-20260821-233253` | `efbc35a12a` | True | 0 |
-| waymo_sensitivity | `runs/waymo-sensitivity-20260822-015658` | `4ebe2db683` | True | 0 |
-| waymo_temporal | `runs/waymo-temporal-20260822-011404` | `efbc35a12a` | True | 0 |
+| waymo_population | *not run* | - | - | - |
+| waymo_population_pedestrian | `runs/waymo-population-pedestrian-20260822-131617` | `b4944e06b4` | False | 0 |
+| waymo_sensitivity | `runs/waymo-sensitivity-vehicle-20260822-132122` | `a163b59700` | False | 0 |
+| waymo_sensitivity_pedestrian | *not run* | - | - | - |
+| waymo_temporal | *not run* | - | - | - |
+| waymo_temporal_pedestrian | `runs/waymo-temporal-pedestrian-20260822-132603` | `f1aa631229` | False | 0 |
+| waymo_class_comparison | `runs/waymo-class-comparison-20260822-132122` | `a163b59700` | False | 0 |
 | waymo_retrieval | `runs/waymo-retrieval-20260822-093331` | `70a316da97` | True | 0 |
 | waymo_intervention | `runs/waymo-intervention-20260822-092322` | `70a316da97` | True | 0 |
 | spice_population | `runs/spice-population-20260821-225951` | `efbc35a12a` | True | 0 |

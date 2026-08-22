@@ -36,6 +36,30 @@ GENERATED = {
     "RESULTS_ICLR.md": ("results_digest", "path"),
 }
 
+# Documents that are generated but whose builder takes a directory, so the
+# byte-identity check does not apply; they are still scanned for forbidden
+# claims and stale method names.
+SCANNED = [
+    "reports/iclr_final_experiments.md",
+    "reports/iclr_reviewers_checks.md",
+    "reports/active_strata.md",
+]
+
+# Claims the plan (§30) forbids, because the evidence supports only narrower
+# versions of each.  Checked verbatim against every generated document.
+FORBIDDEN_CLAIMS = [
+    "all canonicalizers are unstable",
+    "relaxation always harms",
+    "canonicalization causes poor force",
+    "same singular stratum matters in every domain",
+    "object-space sensitivity captures canonicalization stability",
+]
+# "theoretical lower bound" is forbidden as an ASSERTION but must be allowed
+# where a document explicitly disclaims it.
+DISCLAIMED = ["not a theoretical lower bound",
+              "never a theoretical lower bound",
+              "Do not call any empirical frontier a theoretical lower bound"]
+
 
 class Finding:
     def __init__(self, level, check, message):
@@ -273,6 +297,78 @@ def check_prose_vs_tables(out_root="runs") -> list:
     return out
 
 
+def check_forbidden_claims() -> list:
+    """No generated document may state a claim the plan rules out (§30).
+
+    These are all statements the evidence does not support: the domains
+    deliberately disagree, relaxation's cost is task-dependent, and the
+    molecular result is about a sensitivity tail rather than about accuracy.
+    A generated document asserting one of them would overstate the work, so it
+    is a hard failure rather than a warning.
+    """
+    out = []
+    for path in list(GENERATED) + SCANNED:
+        if not os.path.exists(path):
+            continue
+        text = open(path).read()
+        low = text.lower()
+        for claim in FORBIDDEN_CLAIMS:
+            # allow it inside an explicit "must not be made" list
+            idx = low.find(claim)
+            while idx >= 0:
+                window = low[max(0, idx - 400):idx]
+                if not any(k in window for k in
+                           ("must not", "not supported", "do not write",
+                            "forbidden", "not be made", "never")):
+                    out.append(Finding("FAIL", "forbidden-claim",
+                                       f"{path} asserts \"{claim}\""))
+                    break
+                idx = low.find(claim, idx + 1)
+        # "theoretical lower bound" is forbidden as an ASSERTION but must be
+        # allowed where a document explicitly disclaims it or lists it among the
+        # claims not to make.  Look for a negation in the preceding window
+        # rather than matching fixed phrases, since the wording varies.
+        idx = low.find("theoretical lower bound")
+        while idx >= 0:
+            window = low[max(0, idx - 300):idx]
+            if not any(k in window for k in
+                       ("not ", "never", "must not", "do not", "rather than",
+                        "forbidden", "no ")):
+                out.append(Finding(
+                    "FAIL", "forbidden-claim",
+                    f"{path} mentions a theoretical lower bound without "
+                    f"disclaiming it; an empirical frontier must be described "
+                    f"as a frontier over evaluated configurations"))
+                break
+            idx = low.find("theoretical lower bound", idx + 1)
+    if not out:
+        out.append(Finding("OK", "forbidden-claim",
+                           "no generated document asserts a claim §30 rules out"))
+    return out
+
+
+def check_final_runs_used(out_root="runs") -> list:
+    """The final documents must be built from runs marked --final."""
+    out = []
+    if not os.path.exists("reports/iclr_final_experiments.md"):
+        return [Finding("WARN", "final-runs-used",
+                        "reports/iclr_final_experiments.md not generated")]
+    runs = latest_runs(out_root)
+    nonfinal = []
+    for name, info in runs.items():
+        m = _man(info["dir"])
+        if not m.get("final"):
+            nonfinal.append(f"{name} ({os.path.basename(info['dir'])})")
+    if nonfinal:
+        out.append(Finding("WARN", "final-runs-used",
+                           "these runs are NOT marked final and must not back a "
+                           "paper artifact: " + ", ".join(sorted(nonfinal))))
+    else:
+        out.append(Finding("OK", "final-runs-used",
+                           "every source run is marked final"))
+    return out
+
+
 def check_artifact_provenance(report_dir="reports/artifacts") -> list:
     """Artifacts must record which run each came from."""
     p = os.path.join(report_dir, "artifact_manifest.json")
@@ -304,6 +400,8 @@ def build(out_root="runs", require_final=False, strict=False) -> dict:
               + check_methods_exist(out_root)
               + check_seed_claims(out_root)
               + check_prose_vs_tables(out_root)
+              + check_forbidden_claims()
+              + check_final_runs_used(out_root)
               + check_artifact_provenance())
     fails = [c for c in checks if c.level == "FAIL"]
     warns = [c for c in checks if c.level == "WARN"]

@@ -4,18 +4,6 @@
 
 Findings supported by the stored results below. Every number in this report is read programmatically from a run's JSON output; none is transcribed by hand.
 
-1. **Real LiDAR data does approach a canonicalization singularity, but not the textbook one.** Over 347,775 Waymo vehicle observations, the eigengap stratum is almost never approached (0.0193% below 0.02) while the **180-degree sign-rule stratum** is approached 2.680% of the time -- about 139x more mass. The sign channel is the nearer of the two for 74.0% of observations.
-
-2. **Tearing happens on real tracks, and it is localized to that stratum.** Across 3,268 tracks / 315,900 consecutive-frame steps, the hard yaw canonicalizer changes its pose by more than 90 degrees on 10.55% of steps, with a median increment of only 2.32 degrees -- a sharply bimodal distribution, the signature of a discrete tear rather than drift. Conditioned on the sign statistic the rate is 43.1% near the stratum versus 4.95% away from it, a **8.7x localization**.
-
-3. **That is not vehicle motion, and not annotation noise.** Crops are stored in the box-local frame, so the annotated heading is already removed. When the canonical pose flips by more than 90 degrees, the median annotated heading change is 0.022 degrees, and Spearman(canonical increment, annotated heading increment) = 0.043.
-
-4. **It is not a sparsity artefact either.** Sparsity does matter on its own (Spearman(increment, 1/points) = 0.340), but the degeneracy effect does not weaken when point count is controlled for: the within-stratum pooled correlation (0.101) is no smaller than the raw one (0.071).
-
-5. **At least some of these are genuine discontinuities.** Of 8 of the largest jumps subjected to a refinement test along an interpolating path, 6 kept a bounded-away-from-zero output change as the step size shrank; 2 did not. Both outcomes are reported.
-
-6. **Relaxation conceals the ambiguity rather than resolving it.** Recovering the pose from the relaxed frame's own horizontal block (a polar-projection probe) gives essentially the same flip rate as the hard selector (yaw-relaxed-eigengap(t=0.05): 10.54%, yaw-relaxed-sign(t=0.05): 10.55%). The frame output is continuous only because it shrinks; the pose choice inside it still jumps.
-
 7. **The earlier MD17 null result is explained by its population, not by the absence of the phenomenon.** Over 136,886 SPICE conformers from 17,999 molecules, the polyatomic near-singular mass is 1.329% below 0.02 and 8.16% below 0.1, whereas MD17-aspirin has **no** conformer below 0.2 at all (its minimum $s_{PCA}$ is 0.234).
 
 8. **Energy versus force.** Across 9 symmetry mechanisms, the largest gap between the force and energy near/far-$\Sigma$ error ratios is for `relaxed` (force 1.005 vs energy 1.009). See §7 for the full table and the caveats on training budget.
@@ -24,9 +12,13 @@ Findings supported by the stored results below. Every number in this report is r
 
 | experiment | run directory | git commit | dirty | seed |
 |---|---|---|---|---|
-| waymo_population | `runs/waymo-population-20260821-233253` | `efbc35a12a` | True | 0 |
-| waymo_sensitivity | `runs/waymo-sensitivity-20260822-015658` | `4ebe2db683` | True | 0 |
-| waymo_temporal | `runs/waymo-temporal-20260822-011404` | `efbc35a12a` | True | 0 |
+| waymo_population | *not run* | - | - | - |
+| waymo_population_pedestrian | `runs/waymo-population-pedestrian-20260822-131617` | `b4944e06b4` | False | 0 |
+| waymo_sensitivity | `runs/waymo-sensitivity-vehicle-20260822-132122` | `a163b59700` | False | 0 |
+| waymo_sensitivity_pedestrian | *not run* | - | - | - |
+| waymo_temporal | *not run* | - | - | - |
+| waymo_temporal_pedestrian | `runs/waymo-temporal-pedestrian-20260822-132603` | `f1aa631229` | False | 0 |
+| waymo_class_comparison | `runs/waymo-class-comparison-20260822-132122` | `a163b59700` | False | 0 |
 | waymo_retrieval | `runs/waymo-retrieval-20260822-093331` | `70a316da97` | True | 0 |
 | waymo_intervention | `runs/waymo-intervention-20260822-092322` | `70a316da97` | True | 0 |
 | spice_population | `runs/spice-population-20260821-225951` | `efbc35a12a` | True | 0 |
@@ -36,33 +28,8 @@ Findings supported by the stored results below. Every number in this report is r
 
 ## 2. Waymo population geometry
 
-347,775 vehicle observations, 4,067 tracks, 60 Waymo v2.0.1 validation segments. Crops carry a median of 102 points (p10 13, p90 1245) at a median range of 40.8 m.
+**Not yet run.** This section is intentionally empty rather than speculative. Produce it with `make waymo-a1`.
 
-| $t$ | $P(s_{yaw}<t)$ | $P(\text{sign}<t)$ | $P(s_{joint}<t)$ | $P(\min_{\text{track}} s_{yaw}<t)$ |
-|---|---|---|---|---|
-| 0.005 | 0.0006% | 0.660% | 0.661% | 0.05% |
-| 0.01 | 0.0060% | 1.338% | 1.344% | 0.49% |
-| 0.02 | 0.0193% | 2.680% | 2.699% | 1.43% |
-| 0.05 | 0.1291% | 6.706% | 6.829% | 6.57% |
-| 0.1 | 0.5311% | 13.042% | 13.512% | 16.57% |
-| 0.2 | 2.1336% | 24.821% | 26.535% | 36.39% |
-
-Track-clustered bootstrap on $P(s_{yaw}<0.02)$: 0.0193% CI [0.0142%, 0.0248%] over 4067 tracks. Frames within a track are strongly correlated, so the effective sample size is the number of tracks; the cluster bootstrap is the honest interval.
-
-**The key structural finding.** A hard yaw canonicalizer has two singular strata, and real vehicles live near only one of them. An elongated footprint keeps the eigengap large, while a nearly front-back-symmetric silhouette drives the third moment -- the statistic the 180-degree sign rule depends on -- close to zero. Any analysis conditioned solely on the eigengap would look at the wrong stratum and would report a spurious null.
-
-**Per-observation versus per-track.** The per-observation fractions are small, but a track only has to dip near the stratum once to tear once, and 36.4% of tracks come within 0.2 of it.
-
-### Confounders
-
-| covariate | Spearman with $s_{yaw}$ | CI95 |
-|---|---|---|
-| n_points | -0.170 | [-0.192, -0.147] |
-| range_m | 0.177 | [0.155, 0.199] |
-| length | 0.101 | [0.070, 0.125] |
-| width | -0.024 | [-0.054, 0.002] |
-
-All are weak, and the stratified table in the run's own REPORT.md shows $P(s_{yaw}<0.05)$ is nearly flat across range and point-count quartiles. The near-singular population is therefore not an artefact of sparse or distant objects.
 
 ## 3. Waymo sensitivity localization
 
@@ -72,14 +39,14 @@ All are weak, and the stratified table in the run's own REPORT.md shows $P(s_{ya
 |---|---|---|---|---|---|---|---|
 | no-canon | none | 1.000 | 1.000 | 1.000 | -0.020 | 0.010 | n/a |
 | yaw-hard-pca | hard | 1.001 | 1.032 | 1.230 | 0.860 | -0.180 | 1.000 |
-| yaw-relaxed-eigengap(t=0.05) | relaxed | 1.001 | 1.030 | 1.191 | 0.848 | -0.184 | 1.000 |
-| yaw-relaxed-sign(t=0.05) | relaxed | 1.001 | 2.515 | 5.905 | 0.645 | -0.184 | 0.000 |
-| yaw-relaxed-sign(t=0.2) | relaxed | 1.000 | 1.360 | 2.031 | 0.396 | -0.502 | 0.000 |
-| yaw-relaxed-joint(t=0.1) | relaxed | 1.001 | 2.073 | 3.186 | 0.473 | -0.254 | 0.000 |
-| finite-frame(K=4) | finite | 0.988 | 0.989 | 21.776 | 0.018 | -0.007 | n/a |
-| boltzmann(eps=0.05) | probabilistic | 1.013 | 1.098 | 1.303 | -0.249 | 0.256 | n/a |
-| boltzmann(eps=0.5) | probabilistic | 0.927 | 0.965 | 0.985 | 0.225 | -0.456 | n/a |
-| group-average(K=36) | averaging | 0.611 | 0.632 | 0.641 | 0.004 | 0.004 | n/a |
+| yaw-relaxed-eigengap(t=0.05) | relaxed | 1.001 | 1.029 | 1.202 | 0.847 | -0.192 | 1.000 |
+| yaw-relaxed-sign(t=0.05) | relaxed | 1.001 | 2.330 | 5.738 | 0.639 | -0.175 | 0.000 |
+| yaw-relaxed-sign(t=0.2) | relaxed | 1.000 | 1.386 | 2.090 | 0.387 | -0.503 | 0.000 |
+| yaw-relaxed-joint(t=0.1) | relaxed | 1.001 | 2.088 | 3.110 | 0.475 | -0.251 | 0.000 |
+| finite-frame(K=4) | finite | 0.988 | 0.989 | 21.987 | 0.013 | 0.009 | n/a |
+| boltzmann(eps=0.05) | probabilistic | 1.013 | 1.096 | 1.312 | -0.250 | 0.246 | n/a |
+| boltzmann(eps=0.5) | probabilistic | 0.927 | 0.966 | 0.986 | 0.230 | -0.455 | n/a |
+| group-average(K=36) | averaging | 0.612 | 0.632 | 0.642 | -0.000 | 0.011 | n/a |
 
 Restart convergence (§22): `converged`.
 
@@ -87,57 +54,8 @@ Sensitivity is the unified Dirac-embedded object-space estimator, so all familie
 
 ## 4. Natural temporal failures
 
-3,268 tracks, 315,900 consecutive-frame steps, tracks of at least 20 observations.
+**Not yet run.** This section is intentionally empty rather than speculative. Produce it with `make waymo-a3`.
 
-Crops are in the box-local frame, so a perfect canonicalizer would return a constant pose along a track and every increment below is estimator behaviour rather than vehicle motion.
-
-| method | $|\Delta|$ p50 | p95 | p99 | $P(>30^\circ)$ | $P(>90^\circ)$ | $P(>150^\circ)$ |
-|---|---|---|---|---|---|---|
-| yaw-hard-pca | 2.32 | 176.0 | 179.5 | 13.53% | 10.55% | 8.53% |
-| yaw-relaxed-eigengap(t=0.05) | 2.32 | 176.0 | 179.5 | 13.51% | 10.54% | 8.53% |
-| yaw-relaxed-sign(t=0.05) | 2.43 | 173.8 | 180.0 | 14.26% | 10.55% | 7.94% |
-
-### Conditioned on each stratum
-
-| method | channel | $\rho(|\Delta|,1/s)$ | $P(>90^\circ\mid s<0.05)$ | $P(>90^\circ\mid s>0.2)$ | n below |
-|---|---|---|---|---|---|
-| yaw-hard-pca | s_yaw | 0.271 | 22.86% | 10.32% | 490 |
-| yaw-hard-pca | s_sign | 0.071 | 43.05% | 4.95% | 20653 |
-| yaw-hard-pca | s_joint | 0.207 | 42.60% | 4.69% | 21118 |
-| yaw-relaxed-eigengap(t=0.05) | s_yaw | 0.270 | 19.18% | 10.32% | 490 |
-| yaw-relaxed-eigengap(t=0.05) | s_sign | 0.071 | 43.07% | 4.94% | 20653 |
-| yaw-relaxed-eigengap(t=0.05) | s_joint | 0.207 | 42.54% | 4.68% | 21118 |
-| yaw-relaxed-sign(t=0.05) | s_yaw | 0.254 | 23.06% | 10.32% | 490 |
-| yaw-relaxed-sign(t=0.05) | s_sign | 0.100 | 43.00% | 4.95% | 20653 |
-| yaw-relaxed-sign(t=0.05) | s_joint | 0.234 | 42.56% | 4.69% | 21118 |
-
-### Refinement test (§22)
-
-Real LiDAR is 10 Hz, so time itself cannot be refined. Instead the canonicalizer is evaluated along a linear path in input space joining the two consecutive real observations, at increasing resolution. This is a synthetic path between two real states, not a physical trajectory; a change that stays bounded away from zero as the step shrinks nevertheless demonstrates a genuine discontinuity.
-
-| observed jump | verdict | coarsest -> finest | quotient growth |
-|---|---|---|---|
-| 180$^\circ$ | jump (persists under refinement) | 1.0138 -> 1.0003 | 17.9x |
-| 180$^\circ$ | jump (persists under refinement) | 2.0000 -> 2.0169 | 18.3x |
-| 180$^\circ$ | smooth | 0.2801 -> 0.0154 | 1.0x |
-| 180$^\circ$ | smooth | 0.2778 -> 0.0153 | 1.0x |
-| 180$^\circ$ | jump (persists under refinement) | 2.1481 -> 2.0827 | 17.6x |
-| 180$^\circ$ | jump (persists under refinement) | 1.5191 -> 1.6202 | 19.4x |
-| 180$^\circ$ | jump (persists under refinement) | 1.2322 -> 1.3882 | 20.4x |
-| 180$^\circ$ | jump (persists under refinement) | 2.4306 -> 2.4791 | 18.5x |
-
-### Case studies
-
-* `fig3_case_0_W8A2GY8Y.png`
-* `fig3_case_1_sPkvij3H.png`
-* `fig3_case_2_l8sBhTh-.png`
-* `fig3_case_3_hfnnp19h.png`
-* `fig3_case_4_AVT7ueom.png`
-* `fig3_case_5_3kbWF5OO.png`
-* `fig3_case_6_aB8t2cnU.png`
-* `fig3_case_7_4ixatwKy.png`
-
-The most informative panel in these figures is the point count: in the illustrated tracks the 180-degree flips occur while the object is **densely** sampled and stop once the sign moment grows, which is the opposite of what a sparsity explanation would predict.
 
 ## 5. Downstream identity / retrieval
 
@@ -312,12 +230,6 @@ The qualitative shape the measurements support: no method occupies the corner th
 
 This section is deliberately not empty.
 
-* **The textbook eigengap stratum is essentially unpopulated in Waymo vehicles** (0.0193% below 0.02). Had we conditioned only on the eigengap -- the obvious choice, and the one the synthetic experiments use -- we would have reported a null for real LiDAR data. The positive result exists only because the sign stratum was measured too.
-
-* **Relaxation did not reduce the flip rate at all**, on either channel and at either cutoff tested. The relaxed frame is continuous as a matrix while the pose it encodes still jumps; its apparent stability is an artefact of measuring the frame rather than the pose. This is a negative result for relaxation as a remedy, not evidence for it.
-
-* **Not every large observed jump is a discontinuity.** 2 of 8 tested jumps were classified as smooth under path refinement. Large frame-to-frame increments and genuine tearing are distinct, and the refinement test separates them.
-
 * **Most of SPICE's raw near-singular mass is trivial.** It is dominated by collinear molecules that sit *exactly* on the stratum with an exact $O(2)$ stabiliser. The interesting polyatomic figure is several times smaller than the unstratified number, and the unstratified number would have been misleading.
 
 * **Sampling design changed the SPICE headline by about 2.5x.** Subset-capped sampling is not proportional to the dataset, and the unweighted estimate was wrong. Reported here only after inverse-probability reweighting.
@@ -327,14 +239,6 @@ This section is deliberately not empty.
 * **A pipeline bug that would have biased the headline was caught by a test, not by inspection.** The box-containment prefilter bounded the horizontal offset by $\max(\text{half-extent})$ where the heading rotation requires the xy diagonal, silently clipping the extremal points along each object's long axis -- exactly the points that dominate $\lambda_1$ -- and biasing $s_{yaw}$ downward. Found before any data was cached; now guarded by a brute-force equivalence test.
 
 ## 10. Recommended manuscript changes
-
-**Claim 1 (main text).** On real autonomous-driving LiDAR, deterministic yaw canonicalization tears on a substantial minority of consecutive-frame steps (10.5% exceed 90 degrees over 315,900 steps), and the tearing is concentrated near the singular set (43% versus 5%).
-* *Support:* Table in §4; Figure 3 case studies.
-* *Necessary qualification:* the crops are heading-removed, so this measures estimator instability under natural occlusion, not error in the presence of vehicle motion. It is a diagnostic of the canonicalizer, not a benchmark of a perception system.
-
-**Claim 2 (main text).** Which singular stratum matters is an empirical question about the data, not a given: for real vehicles the 180-degree sign stratum carries orders of magnitude more probability mass than the repeated-eigenvalue stratum, and the same asymmetry appears in SPICE, where $s_{23}$ vanishes and $s_{12}$ does not.
-* *Support:* §2 table; §6 channel analysis.
-* *Necessary qualification:* shown for two datasets and two groups; stated as an observation about these populations, not a general law.
 
 **Claim 3 (main text).** A negative result on MD17 is explained by that dataset's lack of near-singular mass rather than by the absence of the phenomenon: MD17-aspirin contains no conformer within 0.2 of the stratum, while a broad molecular dataset does.
 * *Support:* §6 comparison table.

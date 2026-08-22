@@ -23,6 +23,8 @@ ICLR real-data experiments (docs/iclr_experiment_plan.md)
   validate-results                check reports trace to stored raw results
   seed-aggregate                  aggregate learned results across seeds (§13)
   active-strata                   cross-domain active-strata table (§21)
+  final-figures                   main-paper figures (§23-§25)
+  final-deliverables              §29 reports + LaTeX tables
   waymo-check                     verify Waymo licence/auth + unprojection
   waymo-cache --segments N        build the Waymo object-crop cache
   waymo-population                A1: Waymo near-singular mass (§5)
@@ -120,6 +122,14 @@ def main(argv=None):
 
     ar = sub.add_parser("artifacts"); _common(ar)
     ar.add_argument("--report-dir", default="reports/artifacts")
+
+    fd = sub.add_parser("final-deliverables"); _common(fd)
+    fd.add_argument("--report-dir", default="reports")
+    fd.add_argument("--table-dir", default="tables")
+
+    ff = sub.add_parser("final-figures"); _common(ff)
+    ff.add_argument("--main-dir", default="artifacts/iclr_main")
+    ff.add_argument("--appendix-dir", default="artifacts/iclr_appendix")
 
     ast = sub.add_parser("active-strata"); _common(ast)
     ast.add_argument("--path", default="reports/active_strata.md")
@@ -345,6 +355,13 @@ def main(argv=None):
             min_track_length=args.min_track_length, min_gap=args.min_gap,
             steps=args.steps, batch=args.batch,
             methods=(args.methods.split(",") if args.methods else None), **kw)
+    elif args.cmd == "final-deliverables":
+        X.final_deliverables.build(out_root=args.out_root,
+                                   report_dir=args.report_dir,
+                                   table_dir=args.table_dir)
+    elif args.cmd == "final-figures":
+        X.final_figures.build(out_root=args.out_root, main_dir=args.main_dir,
+                              appendix_dir=args.appendix_dir)
     elif args.cmd == "active-strata":
         X.active_strata.build(out_root=args.out_root, path=args.path)
     elif args.cmd == "seed-aggregate":
