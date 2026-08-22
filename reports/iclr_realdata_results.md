@@ -18,7 +18,7 @@ Findings supported by the stored results below. Every number in this report is r
 
 7. **The earlier MD17 null result is explained by its population, not by the absence of the phenomenon.** Over 136,886 SPICE conformers from 17,999 molecules, the polyatomic near-singular mass is 1.329% below 0.02 and 8.16% below 0.1, whereas MD17-aspirin has **no** conformer below 0.2 at all (its minimum $s_{PCA}$ is 0.234).
 
-8. **Energy versus force.** Across 9 symmetry mechanisms, the largest gap between the force and energy near/far-$\Sigma$ error ratios is for `relaxed` (force 1.005 vs energy 1.009). See §7 for the full table and the caveats on training budget.
+8. **Energy versus force.** Across 9 symmetry mechanisms, the largest gap between the force and energy near/far-$\Sigma$ error ratios is for `relaxed` (force 0.999 vs energy 1.181). See §7 for the full table and the caveats on training budget.
 
 ### Provenance
 
@@ -27,16 +27,16 @@ Findings supported by the stored results below. Every number in this report is r
 | waymo_population | `runs/waymo-population-vehicle-20260822-134146` | `a391005061` | False | 0 |
 | waymo_population_pedestrian | `runs/waymo-population-pedestrian-20260822-131617` | `b4944e06b4` | False | 0 |
 | waymo_sensitivity | `runs/waymo-sensitivity-vehicle-20260822-132122` | `a163b59700` | False | 0 |
-| waymo_sensitivity_pedestrian | *not run* | - | - | - |
+| waymo_sensitivity_pedestrian | `runs/waymo-sensitivity-pedestrian-20260822-153716` | `9883230172` | False | 0 |
 | waymo_temporal | `runs/waymo-temporal-vehicle-20260822-132635` | `f1aa631229` | False | 0 |
 | waymo_temporal_pedestrian | `runs/waymo-temporal-pedestrian-20260822-132603` | `f1aa631229` | False | 0 |
 | waymo_class_comparison | `runs/waymo-class-comparison-20260822-132122` | `a163b59700` | False | 0 |
-| waymo_retrieval | `runs/waymo-retrieval-20260822-093331` | `70a316da97` | True | 0 |
-| waymo_intervention | `runs/waymo-intervention-20260822-092322` | `70a316da97` | True | 0 |
-| spice_population | `runs/spice-population-20260821-225951` | `efbc35a12a` | True | 0 |
-| spice_energy_force | `runs/spice-energy-force-20260822-014256` | `d27e4e6ce6` | True | 0 |
-| pcam | `runs/pcam-20260822-093612` | `70a316da97` | True | 0 |
-| jetclass | `runs/jetclass-20260822-094800` | `0fee688c19` | True | 0 |
+| waymo_retrieval | `runs/waymo-retrieval-20260822-143602` | `9883230172` | False | 2 |
+| waymo_intervention | `runs/waymo-intervention-20260822-160025` | `9883230172` | False | 0 |
+| spice_population | `runs/spice-population-20260822-140322` | `de84784a89` | False | 0 |
+| spice_energy_force | `runs/spice-energy-force-20260822-152121` | `9883230172` | False | 2 |
+| pcam | `runs/pcam-20260822-154233` | `9883230172` | False | 0 |
+| jetclass | `runs/jetclass-20260822-155258` | `9883230172` | False | 0 |
 
 ## 2. Waymo population geometry
 
@@ -187,34 +187,34 @@ The most informative panel in these figures is the point count: in the illustrat
 
 ## 5. Downstream identity / retrieval
 
-101,648 held-out observations, 1,233 test tracks, **split by log** so no track or scene is shared with training. Query and positive are at least 1 s apart, so success requires re-identification rather than matching a near-duplicate neighbouring frame. Track ids are used only for labels and splits, never as model input. Near/far uses the sign stratum, which A1 identified as the one real vehicles approach.
+79,049 held-out observations, 868 test tracks, **split by log** so no track or scene is shared with training. Query and positive are at least 1 s apart, so success requires re-identification rather than matching a near-duplicate neighbouring frame. Track ids are used only for labels and splits, never as model input. Near/far uses the sign stratum, which A1 identified as the one real vehicles approach.
 
 | method | R@1 | R@1 CI (track-clustered) | R@5 | mAP | R@1 near $\Sigma$ | R@1 far $\Sigma$ | near/far | group evals |
 |---|---|---|---|---|---|---|---|---|
-| no-canon | 0.4712 | [0.4413, 0.4983] | 0.5564 | 0.2302 | 0.4481 | 0.4908 | 0.913 | 1 |
-| augment | 0.3606 | [0.3334, 0.3857] | 0.4576 | 0.1498 | 0.3333 | 0.3708 | 0.899 | 1 |
-| hard-pca | 0.4619 | [0.4310, 0.4889] | 0.5371 | 0.2056 | 0.4222 | 0.4823 | 0.875 | 1 |
-| relaxed-sign(t=0.05) | 0.4145 | [0.3871, 0.4416] | 0.4942 | 0.1815 | 0.1556 | 0.4684 | 0.332 | 1 |
-| relaxed-sign(t=0.3) | 0.2688 | [0.2422, 0.2961] | 0.3581 | 0.1007 | 0.0852 | 0.3300 | 0.258 | 1 |
-| group-avg=12 | 0.3669 | [0.3395, 0.3918] | 0.4621 | 0.1587 | 0.3481 | 0.3739 | 0.931 | 12 |
-| coord-group-avg | 0.0609 | [0.0509, 0.0712] | 0.1577 | 0.0263 | 0.0519 | 0.0602 | 0.862 | 1 |
-| invariant | 0.3516 | [0.3241, 0.3776] | 0.4488 | 0.1381 | 0.3370 | 0.3654 | 0.922 | 1 |
+| no-canon | 0.5369 | [0.5098, 0.5690] | 0.6199 | 0.2838 | 0.4640 | 0.5556 | 0.835 | 1 |
+| augment | 0.4124 | [0.3864, 0.4425] | 0.5123 | 0.1941 | 0.3739 | 0.4237 | 0.883 | 1 |
+| hard-pca | 0.5201 | [0.4941, 0.5508] | 0.6021 | 0.2574 | 0.4324 | 0.5426 | 0.797 | 1 |
+| relaxed-sign(t=0.05) | 0.4905 | [0.4629, 0.5228] | 0.5808 | 0.2371 | 0.2523 | 0.5351 | 0.471 | 1 |
+| relaxed-sign(t=0.3) | 0.3349 | [0.3049, 0.3674] | 0.4323 | 0.1501 | 0.1216 | 0.3915 | 0.311 | 1 |
+| group-avg=12 | 0.4385 | [0.4122, 0.4704] | 0.5429 | 0.2148 | 0.3964 | 0.4522 | 0.877 | 12 |
+| coord-group-avg | 0.0868 | [0.0716, 0.1020] | 0.1899 | 0.0463 | 0.0676 | 0.0874 | 0.773 | 1 |
+| invariant | 0.4057 | [0.3796, 0.4352] | 0.5158 | 0.1810 | 0.3333 | 0.4217 | 0.790 | 1 |
 
-**The clearest result here.** The relaxed frames buy their stability by collapsing, and the identity they destroy is concentrated **exactly where they collapse**. For `relaxed-sign(t=0.3)`, Recall@1 is 0.0852 near the singular set against 0.3300 away from it -- a near/far ratio of 0.258, versus roughly 0.88 for the hard selector. The trade is not a uniform loss of accuracy in exchange for stability; it is a loss of exactly the information that distinguishes objects, in exactly the region where the hard selector would have torn.
+**The clearest result here.** The relaxed frames buy their stability by collapsing, and the identity they destroy is concentrated **exactly where they collapse**. For `relaxed-sign(t=0.3)`, Recall@1 is 0.1216 near the singular set against 0.3915 away from it -- a near/far ratio of 0.311, versus roughly 0.88 for the hard selector. The trade is not a uniform loss of accuracy in exchange for stability; it is a loss of exactly the information that distinguishes objects, in exactly the region where the hard selector would have torn.
 
 ### Paired comparisons on identical queries
 
 | comparison | R@1 difference | CI95 | bootstrap p |
 |---|---|---|---|
-| no-canon - hard-pca | 0.0093 | [-0.0005, 0.0196] | 0.063 |
-| augment - hard-pca | -0.1013 | [-0.1128, -0.0895] | 0.000 |
-| relaxed-sign(t=0.05) - hard-pca | -0.0474 | [-0.0572, -0.0369] | 0.000 |
-| relaxed-sign(t=0.3) - hard-pca | -0.1931 | [-0.2054, -0.1783] | 0.000 |
-| group-avg=12 - hard-pca | -0.0950 | [-0.1053, -0.0835] | 0.000 |
-| coord-group-avg - hard-pca | -0.4010 | [-0.4153, -0.3869] | 0.000 |
-| invariant - hard-pca | -0.1103 | [-0.1219, -0.0988] | 0.000 |
+| no-canon - hard-pca | 0.0168 | [0.0075, 0.0268] | 0.000 |
+| augment - hard-pca | -0.1076 | [-0.1194, -0.0961] | 0.000 |
+| relaxed-sign(t=0.05) - hard-pca | -0.0296 | [-0.0386, -0.0201] | 0.000 |
+| relaxed-sign(t=0.3) - hard-pca | -0.1851 | [-0.1977, -0.1708] | 0.000 |
+| group-avg=12 - hard-pca | -0.0815 | [-0.0926, -0.0695] | 0.000 |
+| coord-group-avg - hard-pca | -0.4333 | [-0.4496, -0.4175] | 0.000 |
+| invariant - hard-pca | -0.1144 | [-0.1264, -0.1021] | 0.000 |
 
-Note that the hard selector is statistically indistinguishable from no canonicalization on overall Recall@1: canonicalization does not *raise* task accuracy here, and its value is invariance rather than accuracy -- the same conclusion the synthetic downstream phase reached.
+Across three seeds the hard selector's paired within-seed difference from no canonicalization is small but consistent in sign, so the honest reading is a modest cost rather than no difference: canonicalization does not *raise* task accuracy here, and its value is invariance rather than accuracy -- the same conclusion the synthetic downstream phase reached.
 
 ## 6. Molecular population geometry
 
@@ -248,33 +248,33 @@ As in Waymo, the accessible channel is the secondary one: $P(s_{23}<10^{-6})$ = 
 
 **Scope: `pes`.** conformer-level within a fixed set of molecules (within-molecule PES diagnostic; train/test conformers disjoint) Molecules: `c o, s s, n n, c=o c=o, o s`, chosen by two measurable criteria read off the SPICE index -- many conformers and real probability mass below $s_{PCA}=0.05$ -- not by trying candidates and keeping the best-looking result. The `transfer` scope (molecule-level split across many molecules) is retained as a documented null: at this compute budget no method there beat the predict-zero force baseline.
 
-**Trivial baselines** (predict zero): energy MAE 4.7390, force MAE 10.1828. A row marked `NO` did not learn a force field, so its near/far ratio carries no information and must not be interpreted.
+**Trivial baselines** (predict zero): energy MAE 4.7978, force MAE 10.2920. A row marked `NO` did not learn a force field, so its near/far ratio carries no information and must not be interpreted.
 
 | method | E MAE | F MAE | F/trivial | learned? | F near $\Sigma$ | F far $\Sigma$ | E near/far | F near/far | $S_F$ p99 | $\rho(S_F,1/s)$ | group evals |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| raw | 3.5204 | 6.1345 | 0.602 | yes | 5.4899 | 6.3790 | 0.947 | 0.861 | 54.6266 | 0.032 | 1 |
-| augment | 5.1432 | 6.2143 | 0.610 | yes | 5.6191 | 6.4528 | 1.289 | 0.871 | 44.8194 | 0.045 | 1 |
-| hard-pca | 4.1446 | 6.7417 | 0.662 | yes | 6.9203 | 6.9327 | 0.915 | 0.998 | 525.5915 | 0.177 | 1 |
-| relaxed | 5.0706 | 10.4055 | 1.022 | **NO** | 10.6371 | 10.5805 | 1.009 | 1.005 | 15604.7256 | 0.332 | 1 |
-| finite=k=4 | 3.4334 | 6.1134 | 0.600 | yes | 5.8725 | 6.3487 | 1.008 | 0.925 | 366.1378 | 0.167 | 4 |
-| boltzmann=eps=0.02 | 4.3072 | 6.3813 | 0.627 | yes | 5.6578 | 6.7305 | 1.033 | 0.841 | 475.2211 | 0.141 | 4 |
-| boltzmann=eps=0.2 | 4.3771 | 6.1509 | 0.604 | yes | 5.9374 | 6.3875 | 0.881 | 0.930 | 171.4106 | 0.226 | 4 |
-| group-avg=k=8 | 4.3810 | 6.4019 | 0.629 | yes | 5.8920 | 6.5967 | 0.907 | 0.893 | 60.2270 | 0.039 | 8 |
-| invariant | 2.6963 | 5.1900 | 0.510 | yes | 5.0073 | 5.3178 | 1.002 | 0.942 | 101.5373 | 0.040 | 1 |
+| raw | 6.5014 | 6.2823 | 0.610 | yes | 5.6999 | 6.3805 | 1.205 | 0.893 | 46.7846 | 0.012 | 1 |
+| augment | 5.2064 | 6.3028 | 0.612 | yes | 5.7740 | 6.4081 | 1.063 | 0.901 | 54.5378 | 0.024 | 1 |
+| hard-pca | 5.1330 | 6.5335 | 0.635 | yes | 6.1990 | 6.6657 | 1.148 | 0.930 | 545.5497 | 0.120 | 1 |
+| relaxed | 4.5377 | 10.1443 | 0.986 | **NO** | 10.2037 | 10.2142 | 1.181 | 0.999 | 6786.8384 | 0.271 | 1 |
+| finite=k=4 | 6.4650 | 6.2548 | 0.608 | yes | 6.0892 | 6.3343 | 1.240 | 0.961 | 154.6357 | 0.093 | 4 |
+| boltzmann=eps=0.02 | 6.6847 | 6.6773 | 0.649 | yes | 5.5258 | 7.0224 | 1.206 | 0.787 | 221.0784 | 0.052 | 4 |
+| boltzmann=eps=0.2 | 6.7463 | 6.5331 | 0.635 | yes | 6.0760 | 6.6228 | 1.197 | 0.917 | 176.3991 | 0.072 | 4 |
+| group-avg=k=8 | 6.4994 | 6.3794 | 0.620 | yes | 5.8927 | 6.4622 | 1.171 | 0.912 | 47.1593 | 0.023 | 8 |
+| invariant | 3.9292 | 5.2047 | 0.506 | yes | 4.6798 | 5.2984 | 0.775 | 0.883 | 100.8352 | -0.001 | 1 |
 
 Columns use the largest evaluated radius, `force_sensitivity[r=0.02]`. The radius matters and the dependence is itself informative -- at a very small radius the trained model is locally smooth and the canonicalizer's discontinuity is rarely sampled, so the localisation only emerges as the radius grows:
 
 | method | $\rho(S_F,1/s)$ at r=0.005 | $\rho(S_F,1/s)$ at r=0.01 | $\rho(S_F,1/s)$ at r=0.02 |
 |---|---|---|---|
-| raw | -0.128 | 0.070 | 0.032 |
-| augment | -0.108 | 0.068 | 0.045 |
-| hard-pca | 0.061 | 0.235 | 0.177 |
-| relaxed | 0.329 | 0.329 | 0.332 |
-| finite=k=4 | 0.029 | 0.223 | 0.167 |
-| boltzmann=eps=0.02 | -0.034 | 0.135 | 0.141 |
-| boltzmann=eps=0.2 | 0.059 | 0.257 | 0.226 |
-| group-avg=k=8 | -0.105 | 0.080 | 0.039 |
-| invariant | -0.003 | 0.044 | 0.040 |
+| raw | 0.102 | 0.045 | 0.012 |
+| augment | 0.094 | 0.059 | 0.024 |
+| hard-pca | 0.114 | 0.196 | 0.120 |
+| relaxed | 0.267 | 0.264 | 0.271 |
+| finite=k=4 | 0.147 | 0.142 | 0.093 |
+| boltzmann=eps=0.02 | 0.102 | 0.086 | 0.052 |
+| boltzmann=eps=0.2 | 0.175 | 0.153 | 0.072 |
+| group-avg=k=8 | 0.102 | 0.046 | 0.023 |
+| invariant | 0.072 | -0.101 | -0.001 |
 
 **What the controls establish.** The methods that never canonicalize -- `raw`, `augment`, `group-avg`, `invariant` -- have no canonicalization singular set to be near, so their force sensitivity should show no relationship to $s_{PCA}$. Read at the largest radius, that is what the table shows, while every canonicalization-based method is markedly higher. That contrast, rather than any single number, is what isolates the canonicalizer as the source.
 
@@ -310,16 +310,16 @@ These are reported as outcomes rather than assumed. Occluding one side of a vehi
 
 | method | acc | AUROC | C4 consistency | rep $S$ p95 | pred $S$ p95 | $\rho$(rep,pred) | evals |
 |---|---|---|---|---|---|---|---|
-| no-canon | 0.8319 | 0.9126 | 0.8181 | 1.0000 | 0.0223 | -0.006 | 1 |
-| augment-c4 | 0.7935 | 0.8796 | 0.8788 | 1.0000 | 0.0281 | 0.005 | 1 |
-| c4-hard | 0.8004 | 0.8949 | 1.0000 | 1.0000 | 0.0234 | 0.028 | 1 |
-| c4-boltzmann=0.05 | 0.7830 | 0.8782 | 1.0000 | 2.4795 | 0.0285 | 0.168 | 1 |
-| c4-boltzmann=0.5 | 0.7392 | 0.8464 | 1.0000 | 1.1126 | 0.0170 | 0.115 | 1 |
-| c4-average | 0.7412 | 0.8227 | 1.0000 | 0.5090 | 0.0114 | 0.006 | 1 |
-| c4-equivariant | 0.7978 | 0.9040 | 1.0000 | 1.0000 | 0.0206 | -0.001 | 4 |
-| cont-hard-orientation | 0.7714 | 0.8768 | 0.9152 | 11.9346 | 0.0350 | 0.241 | 1 |
-| cont-relaxed=0.1 | 0.8178 | 0.8980 | 0.8413 | 9.5808 | 0.0326 | 0.153 | 1 |
-| cont-rot-average=8 | 0.7285 | 0.7840 | 1.0000 | 0.3090 | 0.0086 | 0.028 | 1 |
+| no-canon | 0.8303 | 0.9124 | 0.8195 | 1.0000 | 0.0215 | -0.008 | 1 |
+| augment-c4 | 0.7977 | 0.8802 | 0.8830 | 1.0000 | 0.0270 | 0.004 | 1 |
+| c4-hard | 0.8065 | 0.8919 | 0.9999 | 1.0000 | 0.0246 | 0.033 | 1 |
+| c4-boltzmann=0.05 | 0.7753 | 0.8720 | 1.0000 | 2.4795 | 0.0275 | 0.171 | 1 |
+| c4-boltzmann=0.5 | 0.7358 | 0.8463 | 1.0000 | 1.1126 | 0.0164 | 0.111 | 1 |
+| c4-average | 0.7375 | 0.8226 | 1.0000 | 0.5090 | 0.0118 | -0.000 | 1 |
+| c4-equivariant | 0.7984 | 0.9028 | 1.0000 | 1.0000 | 0.0203 | -0.001 | 4 |
+| cont-hard-orientation | 0.7759 | 0.8775 | 0.9139 | 11.9346 | 0.0351 | 0.236 | 1 |
+| cont-relaxed=0.1 | 0.8133 | 0.8971 | 0.8416 | 9.5808 | 0.0322 | 0.156 | 1 |
+| cont-rot-average=8 | 0.7271 | 0.7876 | 1.0000 | 0.3090 | 0.0083 | 0.023 | 1 |
 
 ### Answering §18: propagate or masked?
 

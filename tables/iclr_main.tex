@@ -59,15 +59,15 @@ yaw-relaxed-joint(t=0.1) & 0.4699 & 59.08 & 0 & 16.94 \\
 \toprule
 method & E MAE & F MAE & learned & $S\_F$ p95 & $S\_F$ p99 & canon $S$ p99 \\
 \midrule
-raw & 3.52 & 6.135 & yes & 50.5 & 54.63 & nan \\
-augment & 5.143 & 6.214 & yes & 41.34 & 44.82 & nan \\
-hard-pca & 4.145 & 6.742 & yes & 140.4 & 525.6 & nan \\
-relaxed & 5.071 & 10.41 & NO & 2789 & 1.56e+04 & nan \\
-finite=k=4 & 3.433 & 6.113 & yes & 60.98 & 366.1 & nan \\
-boltzmann=eps=0.02 & 4.307 & 6.381 & yes & 86.27 & 475.2 & nan \\
-boltzmann=eps=0.2 & 4.377 & 6.151 & yes & 57.71 & 171.4 & nan \\
-group-avg=k=8 & 4.381 & 6.402 & yes & 57.04 & 60.23 & nan \\
-invariant & 2.696 & 5.19 & yes & 81.77 & 101.5 & nan \\
+raw & 6.501 & 6.282 & yes & 44.03 & 46.78 & 0.9974 \\
+augment & 5.206 & 6.303 & yes & 50.63 & 54.54 & 0.9983 \\
+hard-pca & 5.133 & 6.534 & yes & 133.4 & 545.5 & 397.9 \\
+relaxed & 4.538 & 10.14 & NO & 2290 & 6787 & 166.5 \\
+finite=k=4 & 6.465 & 6.255 & yes & 47.34 & 154.6 & 0.9981 \\
+boltzmann=eps=0.02 & 6.685 & 6.677 & yes & 99.18 & 221.1 & 0.9973 \\
+boltzmann=eps=0.2 & 6.746 & 6.533 & yes & 46.67 & 176.4 & 0.9983 \\
+group-avg=k=8 & 6.499 & 6.379 & yes & 44.48 & 47.16 & 0.9983 \\
+invariant & 3.929 & 5.205 & yes & 67.02 & 100.8 & 0.9981 \\
 \bottomrule
 \end{tabular}
 \caption{Molecular energy and force errors with the force-sensitivity tail and the canonicalizer's own local sensitivity. Absolute errors are from small models and are not accuracy results.}

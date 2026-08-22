@@ -15,15 +15,16 @@
     "waymo_population": "runs/waymo-population-vehicle-20260822-134146",
     "waymo_population_pedestrian": "runs/waymo-population-pedestrian-20260822-131617",
     "waymo_sensitivity": "runs/waymo-sensitivity-vehicle-20260822-132122",
+    "waymo_sensitivity_pedestrian": "runs/waymo-sensitivity-pedestrian-20260822-153716",
     "waymo_temporal": "runs/waymo-temporal-vehicle-20260822-132635",
     "waymo_temporal_pedestrian": "runs/waymo-temporal-pedestrian-20260822-132603",
     "waymo_class_comparison": "runs/waymo-class-comparison-20260822-132122",
-    "waymo_retrieval": "runs/waymo-retrieval-20260822-135500",
-    "waymo_intervention": "runs/waymo-intervention-20260822-092322",
+    "waymo_retrieval": "runs/waymo-retrieval-20260822-143602",
+    "waymo_intervention": "runs/waymo-intervention-20260822-160025",
     "spice_population": "runs/spice-population-20260822-140322",
-    "spice_energy_force": "runs/spice-energy-force-20260822-014256",
-    "pcam": "runs/pcam-20260822-093612",
-    "jetclass": "runs/jetclass-20260822-094800"
+    "spice_energy_force": "runs/spice-energy-force-20260822-152121",
+    "pcam": "runs/pcam-20260822-154233",
+    "jetclass": "runs/jetclass-20260822-155258"
   },
   "frontier_caption": "empirical constrained frontier over evaluated configurations (not a theoretical lower bound)"
 }

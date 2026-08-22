@@ -382,11 +382,13 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
                 f"approach.\n\n" + "\n".join(rows) + rel_note +
                 ("\n\n### Paired comparisons on identical queries\n\n"
                  + "\n".join(pr) if len(pr) > 2 else "") +
-                "\n\nNote that the hard selector is statistically "
-                "indistinguishable from no canonicalization on overall "
-                "Recall@1: canonicalization does not *raise* task accuracy "
-                "here, and its value is invariance rather than accuracy -- the "
-                "same conclusion the synthetic downstream phase reached.")
+                "\n\nAcross three seeds the hard selector's paired "
+                "within-seed difference from no canonicalization is small but "
+                "consistent in sign, so the honest reading is a modest cost "
+                "rather than no difference: canonicalization does not *raise* "
+                "task accuracy here, and its value is invariance rather than "
+                "accuracy -- the same conclusion the synthetic downstream "
+                "phase reached.")
     else:
         body = _missing("A4", "make -f Makefile waymo-retrieval "
                               "(python -m stabench.run waymo-retrieval)")

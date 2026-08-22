@@ -11,12 +11,12 @@ Every number below is read programmatically from a run's stored JSON output; non
 | A1 | Waymo v2.0.1 | population geometry | 347,775 obs / 4,067 tracks / 60 segs | `a3910050` |
 | A2 | Waymo v2.0.1 | degeneracy-conditioned sensitivity | 6,000 obs / 2,574 tracks, 9 methods | `a163b597` |
 | A3 | Waymo v2.0.1 | natural temporal tearing | 3,268 tracks / 315,900 steps | `f1aa6312` |
-| A4 | Waymo v2.0.1 | same-object retrieval | 187,670 train / 101,648 test obs | `70a316da` |
-| A5 | Waymo v2.0.1 | within-track intervention | 10 objects x 20 occlusion levels | `70a316da` |
-| B4 | SPICE 2.0.1 | molecular population geometry | 136,886 conformers / 17,999 molecules | `efbc35a1` |
-| B1-B3 | SPICE 2.0.1 | energy vs force | 10,000 train / 2,500 test conformers, 9 methods | `d27e4e6c` |
-| C | PatchCamelyon | image orientation canonicalization | 40,000 train / 12,000 test patches, 10 methods | `70a316da` |
-| D | JetClass | permutation canonicalization | 40,000 jets, 10 methods | `0fee688c` |
+| A4 | Waymo v2.0.1 | same-object retrieval | 210,269 train / 79,049 test obs | `98832301` |
+| A5 | Waymo v2.0.1 | within-track intervention | 10 objects x 20 occlusion levels | `98832301` |
+| B4 | SPICE 2.0.1 | molecular population geometry | 136,886 conformers / 17,999 molecules | `de84784a` |
+| B1-B3 | SPICE 2.0.1 | energy vs force | 10,000 train / 2,500 test conformers, 9 methods | `98832301` |
+| C | PatchCamelyon | image orientation canonicalization | 40,000 train / 12,000 test patches, 10 methods | `98832301` |
+| D | JetClass | permutation canonicalization | 40,000 jets, 10 methods | `98832301` |
 
 Datasets are the official releases: Waymo Open Dataset v2.0.1 (modular Parquet, licence-gated), SPICE 2.0.1 (Zenodo 10975225, 37.5 GB), PatchCamelyon (Zenodo 2546921), JetClass validation set (Zenodo 6619768).
 
@@ -28,13 +28,13 @@ Datasets are the official releases: Waymo Open Dataset v2.0.1 (modular Parquet, 
 
 3. **The localisation survives every confounder control.** Object-space sensitivity of the hard selector correlates with inverse eigengap at Spearman 0.867, and this barely moves when point count (0.849), range (0.852) or all covariates together (0.865) are controlled for. Sparsity matters on its own but does not explain the effect.
 
-4. **The cost of stability is not a uniform accuracy penalty; it is the loss of exactly the identifying information, in exactly the region where the hard selector would have torn.** On same-object retrieval the relaxed frame `relaxed-sign(t=0.3)` reaches Recall@1 0.3300 away from the singular set but only **0.0852** near it. Coordinate group averaging -- perfectly invariant and perfectly stable -- reaches 0.0609 against 0.4712 for no treatment at all.
+4. **The cost of stability is not a uniform accuracy penalty; it is the loss of exactly the identifying information, in exactly the region where the hard selector would have torn.** On same-object retrieval the relaxed frame `relaxed-sign(t=0.3)` reaches Recall@1 0.3915 away from the singular set but only **0.1216** near it. Coordinate group averaging -- perfectly invariant and perfectly stable -- reaches 0.0868 against 0.5369 for no treatment at all.
 
 5. **A published-style null result is explained by its population, not by the absence of the phenomenon.** MD17-aspirin contains **no** conformer within 0.2 of the PCA singular set (its minimum $s_{PCA}$ is 0.234), while a broad molecular dataset carries 1.329% below 0.02 and 8.16% below 0.1.
 
-6. **Differentiating through a canonicalizer exposes instability that the scalar energy hides, and the controls attribute it.** Methods that never canonicalize have no canonicalization singular set to be near, and their force sensitivity shows essentially no relationship to $s_{PCA}$ (Spearman 0.032-0.045); every canonicalization-based method is markedly higher (0.167-0.177). Force-sensitivity tails separate the same way, and the canonicalizer's own local Jacobian is measured alongside so the blow-up is attributed rather than merely correlated.
+6. **Differentiating through a canonicalizer exposes instability that the scalar energy hides, and the controls attribute it.** Methods that never canonicalize have no canonicalization singular set to be near, and their force sensitivity shows essentially no relationship to $s_{PCA}$ (Spearman -0.001-0.024); every canonicalization-based method is markedly higher (0.093-0.120). Force-sensitivity tails separate the same way, and the canonicalizer's own local Jacobian is measured alongside so the blow-up is attributed rather than merely correlated.
 
-7. **Whether a representation discontinuity reaches the prediction tracks whether the canonicalizer amplifies the perturbation.** On histopathology patches, exact C4 canonicalization does not amplify the perturbation at all (rep. sensitivity p95 1.00) and its discontinuity is largely absorbed by the network ($\rho$(rep,pred) = 0.028); the continuous orientation canonicalizer amplifies by an order of magnitude (11.93) and propagates markedly more (0.241).
+7. **Whether a representation discontinuity reaches the prediction tracks whether the canonicalizer amplifies the perturbation.** On histopathology patches, exact C4 canonicalization does not amplify the perturbation at all (rep. sensitivity p95 1.00) and its discontinuity is largely absorbed by the network ($\rho$(rep,pred) = 0.033); the continuous orientation canonicalizer amplifies by an order of magnitude (11.93) and propagates markedly more (0.236).
 
 8. **The topology is the same across domains; the population is not.** Real jets sit essentially *always* near their permutation tie set ($P(\Delta<10^{-3})$ = 78.9%, median 0.0002767), because adjacent low-$p_T$ particles have nearly identical $p_T$. Waymo vehicles almost never approach their eigengap stratum. Same obstruction, opposite amount of probability mass near it -- which is exactly the distinction between what topology predicts and what the data distribution decides.
 
@@ -132,32 +132,32 @@ Note `finite-frame(K=4)`: flat at p50/p95 but a heavy p99 tail — the discrete 
 
 | method | R@1 | R@1 CI (track-clustered) | R@5 | mAP | R@1 near $\Sigma$ | R@1 far $\Sigma$ | near/far | evals |
 |---|---|---|---|---|---|---|---|---|
-| no-canon | 0.4712 | [0.4413, 0.4983] | 0.5564 | 0.2302 | 0.4481 | 0.4908 | 0.913 | 1 |
-| augment | 0.3606 | [0.3334, 0.3857] | 0.4576 | 0.1498 | 0.3333 | 0.3708 | 0.899 | 1 |
-| hard-pca | 0.4619 | [0.4310, 0.4889] | 0.5371 | 0.2056 | 0.4222 | 0.4823 | 0.875 | 1 |
-| relaxed-sign(t=0.05) | 0.4145 | [0.3871, 0.4416] | 0.4942 | 0.1815 | 0.1556 | 0.4684 | 0.332 | 1 |
-| relaxed-sign(t=0.3) | 0.2688 | [0.2422, 0.2961] | 0.3581 | 0.1007 | 0.0852 | 0.3300 | 0.258 | 1 |
-| group-avg=12 | 0.3669 | [0.3395, 0.3918] | 0.4621 | 0.1587 | 0.3481 | 0.3739 | 0.931 | 12 |
-| coord-group-avg | 0.0609 | [0.0509, 0.0712] | 0.1577 | 0.0263 | 0.0519 | 0.0602 | 0.862 | 1 |
-| invariant | 0.3516 | [0.3241, 0.3776] | 0.4488 | 0.1381 | 0.3370 | 0.3654 | 0.922 | 1 |
+| no-canon | 0.5369 | [0.5098, 0.5690] | 0.6199 | 0.2838 | 0.4640 | 0.5556 | 0.835 | 1 |
+| augment | 0.4124 | [0.3864, 0.4425] | 0.5123 | 0.1941 | 0.3739 | 0.4237 | 0.883 | 1 |
+| hard-pca | 0.5201 | [0.4941, 0.5508] | 0.6021 | 0.2574 | 0.4324 | 0.5426 | 0.797 | 1 |
+| relaxed-sign(t=0.05) | 0.4905 | [0.4629, 0.5228] | 0.5808 | 0.2371 | 0.2523 | 0.5351 | 0.471 | 1 |
+| relaxed-sign(t=0.3) | 0.3349 | [0.3049, 0.3674] | 0.4323 | 0.1501 | 0.1216 | 0.3915 | 0.311 | 1 |
+| group-avg=12 | 0.4385 | [0.4122, 0.4704] | 0.5429 | 0.2148 | 0.3964 | 0.4522 | 0.877 | 12 |
+| coord-group-avg | 0.0868 | [0.0716, 0.1020] | 0.1899 | 0.0463 | 0.0676 | 0.0874 | 0.773 | 1 |
+| invariant | 0.4057 | [0.3796, 0.4352] | 0.5158 | 0.1810 | 0.3333 | 0.4217 | 0.790 | 1 |
 
 **Paired comparisons on identical queries:**
 
 | comparison | R@1 difference | CI95 | bootstrap $p$ |
 |---|---|---|---|
-| no-canon - hard-pca | 0.0093 | [-0.0005, 0.0196] | 0.063 |
-| augment - hard-pca | -0.1013 | [-0.1128, -0.0895] | 0.000 |
-| relaxed-sign(t=0.05) - hard-pca | -0.0474 | [-0.0572, -0.0369] | 0.000 |
-| relaxed-sign(t=0.3) - hard-pca | -0.1931 | [-0.2054, -0.1783] | 0.000 |
-| group-avg=12 - hard-pca | -0.0950 | [-0.1053, -0.0835] | 0.000 |
-| coord-group-avg - hard-pca | -0.4010 | [-0.4153, -0.3869] | 0.000 |
-| invariant - hard-pca | -0.1103 | [-0.1219, -0.0988] | 0.000 |
+| no-canon - hard-pca | 0.0168 | [0.0075, 0.0268] | 0.000 |
+| augment - hard-pca | -0.1076 | [-0.1194, -0.0961] | 0.000 |
+| relaxed-sign(t=0.05) - hard-pca | -0.0296 | [-0.0386, -0.0201] | 0.000 |
+| relaxed-sign(t=0.3) - hard-pca | -0.1851 | [-0.1977, -0.1708] | 0.000 |
+| group-avg=12 - hard-pca | -0.0815 | [-0.0926, -0.0695] | 0.000 |
+| coord-group-avg - hard-pca | -0.4333 | [-0.4496, -0.4175] | 0.000 |
+| invariant - hard-pca | -0.1144 | [-0.1264, -0.1021] | 0.000 |
 
 
 Split by log, so no track or scene is shared with training. Query and positive are at least 1 s apart, so success requires re-identification rather than matching a near-duplicate neighbouring frame. Track ids are used only for labels and splits, never as model input.
 
 
-The hard selector is statistically indistinguishable from no canonicalization on overall Recall@1: canonicalization does not *raise* task accuracy here, and its value is invariance rather than accuracy.
+Across three seeds the hard selector's paired within-seed difference from no canonicalization is small but consistent in sign, so this is a modest cost rather than no difference: canonicalization does not *raise* task accuracy here, and its value is invariance rather than accuracy.
 
 ---
 
@@ -211,17 +211,17 @@ Fractions are **population-weighted** (inverse-probability): molecules were capp
 
 | method | E MAE | F MAE | F/trivial | learned? | F near $\Sigma$ | F far $\Sigma$ | E near/far | F near/far | $S_F$ p99 | $\rho(S_F,1/s)$ | evals |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| raw | 3.52 | 6.135 | 0.602 | yes | 5.49 | 6.379 | 0.947 | 0.861 | 54.63 | 0.032 | 1 |
-| augment | 5.143 | 6.214 | 0.610 | yes | 5.619 | 6.453 | 1.289 | 0.871 | 44.82 | 0.045 | 1 |
-| hard-pca | 4.145 | 6.742 | 0.662 | yes | 6.92 | 6.933 | 0.915 | 0.998 | 525.6 | 0.177 | 1 |
-| relaxed | 5.071 | 10.41 | 1.022 | **NO** | 10.64 | 10.58 | 1.009 | 1.005 | 1.56e+04 | 0.332 | 1 |
-| finite=k=4 | 3.433 | 6.113 | 0.600 | yes | 5.873 | 6.349 | 1.008 | 0.925 | 366.1 | 0.167 | 4 |
-| boltzmann=eps=0.02 | 4.307 | 6.381 | 0.627 | yes | 5.658 | 6.731 | 1.033 | 0.841 | 475.2 | 0.141 | 4 |
-| boltzmann=eps=0.2 | 4.377 | 6.151 | 0.604 | yes | 5.937 | 6.388 | 0.881 | 0.930 | 171.4 | 0.226 | 4 |
-| group-avg=k=8 | 4.381 | 6.402 | 0.629 | yes | 5.892 | 6.597 | 0.907 | 0.893 | 60.23 | 0.039 | 8 |
-| invariant | 2.696 | 5.19 | 0.510 | yes | 5.007 | 5.318 | 1.002 | 0.942 | 101.5 | 0.040 | 1 |
+| raw | 6.501 | 6.282 | 0.610 | yes | 5.7 | 6.38 | 1.205 | 0.893 | 46.78 | 0.012 | 1 |
+| augment | 5.206 | 6.303 | 0.612 | yes | 5.774 | 6.408 | 1.063 | 0.901 | 54.54 | 0.024 | 1 |
+| hard-pca | 5.133 | 6.534 | 0.635 | yes | 6.199 | 6.666 | 1.148 | 0.930 | 545.5 | 0.120 | 1 |
+| relaxed | 4.538 | 10.14 | 0.986 | **NO** | 10.2 | 10.21 | 1.181 | 0.999 | 6787 | 0.271 | 1 |
+| finite=k=4 | 6.465 | 6.255 | 0.608 | yes | 6.089 | 6.334 | 1.240 | 0.961 | 154.6 | 0.093 | 4 |
+| boltzmann=eps=0.02 | 6.685 | 6.677 | 0.649 | yes | 5.526 | 7.022 | 1.206 | 0.787 | 221.1 | 0.052 | 4 |
+| boltzmann=eps=0.2 | 6.746 | 6.533 | 0.635 | yes | 6.076 | 6.623 | 1.197 | 0.917 | 176.4 | 0.072 | 4 |
+| group-avg=k=8 | 6.499 | 6.379 | 0.620 | yes | 5.893 | 6.462 | 1.171 | 0.912 | 47.16 | 0.023 | 8 |
+| invariant | 3.929 | 5.205 | 0.506 | yes | 4.68 | 5.298 | 0.775 | 0.883 | 100.8 | -0.001 | 1 |
 
-**Trivial baselines** (predict zero): energy MAE 4.7390, force MAE 10.1828. A row marked `NO` did not learn a force field, so its near/far ratio carries no information and must not be interpreted. These columns exist because a first pilot over randomly chosen molecules reached a force MAE of 12.2795 against a baseline of 12.2760 — the models had learned nothing and every ratio was noise.
+**Trivial baselines** (predict zero): energy MAE 4.7978, force MAE 10.2920. A row marked `NO` did not learn a force field, so its near/far ratio carries no information and must not be interpreted. These columns exist because a first pilot over randomly chosen molecules reached a force MAE of 12.2795 against a baseline of 12.2760 — the models had learned nothing and every ratio was noise.
 
 
 **Scope:** `pes` -- conformer-level within a fixed set of molecules (within-molecule PES diagnostic; train/test conformers disjoint).
@@ -235,16 +235,16 @@ The controls do the work here: methods that never canonicalize have no canonical
 
 | method | acc | AUROC | C4 consistency | rep $S$ p95 | pred $S$ p95 | $\rho$(rep,pred) | evals |
 |---|---|---|---|---|---|---|---|
-| no-canon | 0.8319 | 0.9126 | 0.8181 | 1 | 0.02226 | -0.006 | 1 |
-| augment-c4 | 0.7935 | 0.8796 | 0.8788 | 1 | 0.02807 | 0.005 | 1 |
-| c4-hard | 0.8004 | 0.8949 | 1.0000 | 1 | 0.02344 | 0.028 | 1 |
-| c4-boltzmann=0.05 | 0.7830 | 0.8782 | 1.0000 | 2.479 | 0.02849 | 0.168 | 1 |
-| c4-boltzmann=0.5 | 0.7392 | 0.8464 | 1.0000 | 1.113 | 0.01701 | 0.115 | 1 |
-| c4-average | 0.7412 | 0.8227 | 1.0000 | 0.509 | 0.0114 | 0.006 | 1 |
-| c4-equivariant | 0.7978 | 0.9040 | 1.0000 | 1 | 0.02058 | -0.001 | 4 |
-| cont-hard-orientation | 0.7714 | 0.8768 | 0.9152 | 11.93 | 0.03497 | 0.241 | 1 |
-| cont-relaxed=0.1 | 0.8178 | 0.8980 | 0.8413 | 9.581 | 0.03259 | 0.153 | 1 |
-| cont-rot-average=8 | 0.7285 | 0.7840 | 1.0000 | 0.309 | 0.008634 | 0.028 | 1 |
+| no-canon | 0.8303 | 0.9124 | 0.8195 | 1 | 0.02149 | -0.008 | 1 |
+| augment-c4 | 0.7977 | 0.8802 | 0.8830 | 1 | 0.02699 | 0.004 | 1 |
+| c4-hard | 0.8065 | 0.8919 | 0.9999 | 1 | 0.02457 | 0.033 | 1 |
+| c4-boltzmann=0.05 | 0.7753 | 0.8720 | 1.0000 | 2.479 | 0.02746 | 0.171 | 1 |
+| c4-boltzmann=0.5 | 0.7358 | 0.8463 | 1.0000 | 1.113 | 0.01643 | 0.111 | 1 |
+| c4-average | 0.7375 | 0.8226 | 1.0000 | 0.509 | 0.01181 | -0.000 | 1 |
+| c4-equivariant | 0.7984 | 0.9028 | 1.0000 | 1 | 0.02031 | -0.001 | 4 |
+| cont-hard-orientation | 0.7759 | 0.8775 | 0.9139 | 11.93 | 0.03512 | 0.236 | 1 |
+| cont-relaxed=0.1 | 0.8133 | 0.8971 | 0.8416 | 9.581 | 0.03222 | 0.156 | 1 |
+| cont-rot-average=8 | 0.7271 | 0.7876 | 1.0000 | 0.309 | 0.008348 | 0.023 | 1 |
 
 **The group is C4, for a measured reason.** Rotating an image by a generic angle is not an exact group action on a pixel grid: a rotate-then-unrotate round trip leaves 0.0533 mean absolute error at 0.4 rad against an image standard deviation of 0.2490, versus 0.0e+00 at a quarter turn. A continuous study would have measured resampling error rather than canonicalization behaviour.
 
@@ -352,9 +352,10 @@ evidence.
 * **Most of SPICE's raw near-singular mass is trivial** — dominated by collinear
   molecules that sit *exactly* on the stratum with an exact $O(2)$ stabiliser.
   The interesting polyatomic figure is several times smaller.
-* **On retrieval, canonicalization did not improve task accuracy.** The hard
-  selector is statistically indistinguishable from no treatment; its value is
-  invariance, not accuracy.
+* **On retrieval, canonicalization did not improve task accuracy.** Across three
+  seeds the hard selector's paired within-seed difference from no treatment is
+  small but consistent in sign -- a modest cost, not an absence of difference.
+  Its value is invariance, not accuracy.
 * **A2 and A3 probe different regimes and must not be conflated.** A fixed small
   perturbation does not flip the sign rule for a finite sample from a symmetric
   distribution, because the third moment there is a small random number of order
@@ -457,13 +458,13 @@ number here traces back to a stored raw result.
 | waymo_population | `runs/waymo-population-vehicle-20260822-134146` | `a391005061` | False | 0 |
 | waymo_population_pedestrian | `runs/waymo-population-pedestrian-20260822-131617` | `b4944e06b4` | False | 0 |
 | waymo_sensitivity | `runs/waymo-sensitivity-vehicle-20260822-132122` | `a163b59700` | False | 0 |
-| waymo_sensitivity_pedestrian | *not run* | - | - | - |
+| waymo_sensitivity_pedestrian | `runs/waymo-sensitivity-pedestrian-20260822-153716` | `9883230172` | False | 0 |
 | waymo_temporal | `runs/waymo-temporal-vehicle-20260822-132635` | `f1aa631229` | False | 0 |
 | waymo_temporal_pedestrian | `runs/waymo-temporal-pedestrian-20260822-132603` | `f1aa631229` | False | 0 |
 | waymo_class_comparison | `runs/waymo-class-comparison-20260822-132122` | `a163b59700` | False | 0 |
-| waymo_retrieval | `runs/waymo-retrieval-20260822-093331` | `70a316da97` | True | 0 |
-| waymo_intervention | `runs/waymo-intervention-20260822-092322` | `70a316da97` | True | 0 |
-| spice_population | `runs/spice-population-20260821-225951` | `efbc35a12a` | True | 0 |
-| spice_energy_force | `runs/spice-energy-force-20260822-014256` | `d27e4e6ce6` | True | 0 |
-| pcam | `runs/pcam-20260822-093612` | `70a316da97` | True | 0 |
-| jetclass | `runs/jetclass-20260822-094800` | `0fee688c19` | True | 0 |
+| waymo_retrieval | `runs/waymo-retrieval-20260822-143602` | `9883230172` | False | 2 |
+| waymo_intervention | `runs/waymo-intervention-20260822-160025` | `9883230172` | False | 0 |
+| spice_population | `runs/spice-population-20260822-140322` | `de84784a89` | False | 0 |
+| spice_energy_force | `runs/spice-energy-force-20260822-152121` | `9883230172` | False | 2 |
+| pcam | `runs/pcam-20260822-154233` | `9883230172` | False | 0 |
+| jetclass | `runs/jetclass-20260822-155258` | `9883230172` | False | 0 |

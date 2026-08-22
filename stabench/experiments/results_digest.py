@@ -444,10 +444,11 @@ def build(out_root="runs", path="RESULTS_ICLR.md"):
                  "re-identification rather than matching a near-duplicate "
                  "neighbouring frame. Track ids are used only for labels and "
                  "splits, never as model input.\n")
-        L.append("\nThe hard selector is statistically indistinguishable from no "
-                 "canonicalization on overall Recall@1: canonicalization does not "
-                 "*raise* task accuracy here, and its value is invariance rather "
-                 "than accuracy.\n")
+        L.append("\nAcross three seeds the hard selector's paired within-seed "
+                 "difference from no canonicalization is small but consistent in "
+                 "sign, so this is a modest cost rather than no difference: "
+                 "canonicalization does not *raise* task accuracy here, and its "
+                 "value is invariance rather than accuracy.\n")
     else:
         L.append("*Not run.*\n")
 
@@ -718,9 +719,10 @@ evidence.
 * **Most of SPICE's raw near-singular mass is trivial** — dominated by collinear
   molecules that sit *exactly* on the stratum with an exact $O(2)$ stabiliser.
   The interesting polyatomic figure is several times smaller.
-* **On retrieval, canonicalization did not improve task accuracy.** The hard
-  selector is statistically indistinguishable from no treatment; its value is
-  invariance, not accuracy.
+* **On retrieval, canonicalization did not improve task accuracy.** Across three
+  seeds the hard selector's paired within-seed difference from no treatment is
+  small but consistent in sign -- a modest cost, not an absence of difference.
+  Its value is invariance, not accuracy.
 * **A2 and A3 probe different regimes and must not be conflated.** A fixed small
   perturbation does not flip the sign rule for a finite sample from a symmetric
   distribution, because the third moment there is a small random number of order

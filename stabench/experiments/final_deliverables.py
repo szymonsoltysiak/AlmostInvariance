@@ -133,6 +133,58 @@ def _pose_object_gap(ms):
             "absent from this comparison rather than scoring well in it.")
 
 
+def _seed_contrast(exp, baseline, metric, unit="", lower_better=False,
+                   out_root="runs"):
+    """Paired within-seed contrasts against a baseline, across seeds.
+
+    This is the statistic that matters for a trained result, and it is very
+    different from the marginal spread.  On retrieval the across-seed standard
+    deviation of Recall@1 is about 0.04 for *every* arm, because a seed moves
+    all of them together; the within-seed difference against the same seed's
+    baseline has a standard deviation an order of magnitude smaller.  Reporting
+    only the marginal spread would hide real effects, and reporting only one
+    seed's difference would hide the arms whose sign is not stable.
+
+    Any arm whose difference changes sign across seeds is labelled as such,
+    because a single-seed number for it is not evidence of a direction.
+    """
+    from . import seed_aggregate as SA
+    try:
+        out = SA.paired_within_seed(exp, baseline, out_root=out_root,
+                                    metric=metric)
+    except Exception:
+        return ""
+    rows, flips = [], []
+    for m, d in out.get("per_seed", {}).items():
+        n = d.get("_n_seeds", 0)
+        if n < 2:
+            continue
+        per = [d[k] for k in sorted(k for k in d if not k.startswith("_"))]
+        stable = all(x > 0 for x in per) or all(x < 0 for x in per)
+        if not stable:
+            flips.append(m)
+        rows.append((abs(d["_mean"]), m, d["_mean"], d["_std"], per, stable, n))
+    if not rows:
+        return ""
+    rows.sort(key=lambda r: -r[0])
+    body = [f"| method | mean $\\Delta$ vs `{baseline}` | across-seed std | "
+            "per-seed | seeds | sign stable |", "|---|---|---|---|---|---|"]
+    for _, m, mu, sd, per, stable, n in rows:
+        body.append(f"| {m} | {mu:+.4f}{unit} | {sd:.4f} | "
+                    + " ".join(f"{x:+.4f}" for x in per)
+                    + f" | {n} | {'yes' if stable else '**no**'} |")
+    note = ("\n\nDifferences are formed **within** each seed and then "
+            "summarised; examples are never pooled across seeds. ")
+    if flips:
+        note += ("The following arms change sign across seeds and are therefore "
+                 "reported as having **no seed-robust direction** on this "
+                 "metric, whatever a single seed shows: "
+                 + ", ".join(f"`{m}`" for m in flips) + ".")
+    else:
+        note += "Every arm keeps its sign across all seeds."
+    return "\n\n" + "\n".join(body) + note
+
+
 def dissociation(A3, A3p):
     """Prose for the population-mass versus localisation dissociation.
 
@@ -467,10 +519,15 @@ def final_experiments(out_root, path):
             "\n\nThe cost of stability here is **concentrated**, not a uniform "
             "accuracy penalty: the relaxed frames lose specifically the "
             "identifying information, specifically in the region where they "
-            "collapse. Note also that the hard selector is statistically "
-            "indistinguishable from no canonicalization on overall Recall@1, so "
-            "canonicalization does not raise task accuracy here -- its value is "
-            "invariance.")
+            "collapse."
+            "\n\n### Seed robustness (three seeds, paired within seed)\n"
+            + _seed_contrast("waymo_retrieval", "no-canon", "recall1")
+            + "\n\nWith three seeds the hard selector's cost relative to no "
+            "canonicalization is small but **consistent in sign** rather than "
+            "indistinguishable: a single seed's paired interval covers zero, "
+            "while all three seeds place it on the same side. Canonicalization "
+            "does not raise task accuracy here -- its value is invariance, and "
+            "it is paid for.")
     else:
         body = "*Not run.*"
     S.append(("6. Retrieval and information loss", body))
@@ -504,7 +561,18 @@ def final_experiments(out_root, path):
             + _tbl(["method", "E MAE", "F MAE", "learned?", "$S_F$ p95",
                     "$S_F$ p99", "$\\rho(S_F,1/s)$", "canon $S$ p99",
                     "$\\rho(S_{canon},S_F)$"], rows) +
-            f"\n\n### Population comparison\n\nMD17 aspirin contains no "
+            "\n\n### Seed robustness (three seeds, paired within seed)\n"
+            + _seed_contrast("spice_energy_force", "raw", "force.mae") +
+            "\n\nThis is the single strongest reason the experiment is scoped "
+            "to sensitivity rather than accuracy. Several canonicalized arms do "
+            "not merely have small force-MAE differences from the raw baseline "
+            "-- their differences **change sign** between seeds, so no "
+            "direction can be claimed for them at this compute budget, and any "
+            "single-seed ranking among them would be noise. What is seed-robust "
+            "is that the invariant model is better than raw on every seed and "
+            "that the relaxed arm is far worse on every seed, the latter being "
+            "the arm that never beat predicting zero at all.\n\n"
+            f"### Population comparison\n\nMD17 aspirin contains no "
             f"conformer within 0.2 of the stratum (minimum $s_{{PCA}}$ = "
             f"{f(cmp_.get('md17_min_s_pca'))}), while the broad molecular "
             f"dataset carries {pc(cmp_.get('spice_frac_below_0.02'))} below 0.02 "
@@ -560,12 +628,20 @@ def final_experiments(out_root, path):
         "available compute no method beat predicting zero forces, and the run is "
         "retained with an explicit `learned?` column rather than having its "
         "ratios interpreted.",
+        "**Three molecular arms have no seed-robust direction on force MAE.** "
+        "`hard-pca`, `finite=k=4` and `group-avg=k=8` change the sign of their "
+        "difference from the raw baseline between seeds, so any single-seed "
+        "ranking among them is noise. This is why the molecular experiment is "
+        "scoped to sensitivity rather than accuracy, and it is the direct "
+        "evidence against reading a force-MAE penalty as caused by "
+        "canonicalization.",
         "**Most of the raw molecular near-singular mass is trivial**, dominated "
         "by collinear molecules with an exact stabiliser rather than "
         "near-degenerate polyatomic ones.",
         "**Canonicalization did not improve retrieval accuracy.** The hard "
-        "selector is statistically indistinguishable from no treatment; its value "
-        "is invariance, not accuracy.",
+        "selector carries a small but seed-consistent cost relative to no "
+        "treatment (-0.0152 +/- 0.0053 Recall@1 across three seeds, the same "
+        "sign on each); its value is invariance, not accuracy.",
         "**A rank correlation is the wrong statistic for these tail effects** and "
         "points the wrong way on the sign channel. Reported alongside the binned "
         "tail so the disagreement is visible rather than resolved silently.",

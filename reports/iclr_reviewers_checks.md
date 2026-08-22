@@ -38,8 +38,8 @@ The raw frame is quiet, the pose inside it is not, and the quietest frames are t
 
 It depends on the task and model, and the four domains deliberately disagree:
 
-* **Waymo retrieval**: localized information loss -- `relaxed-sign(t=0.3)` reaches R@1 0.3300 far from the stratum and 0.0852 near it.
-* **PCam (exact C4)**: largely absorbed -- rho(rep,pred) = 0.028.
+* **Waymo retrieval**: localized information loss -- `relaxed-sign(t=0.3)` reaches R@1 0.3915 far from the stratum and 0.1216 near it.
+* **PCam (exact C4)**: largely absorbed -- rho(rep,pred) = 0.033.
 * **SPICE**: appears as a force-sensitivity tail after differentiating through the canonicalizer.
 * **JetClass**: nearly free -- accuracy is flat across the temperature sweep while representation sensitivity falls by more than an order of magnitude.
 
