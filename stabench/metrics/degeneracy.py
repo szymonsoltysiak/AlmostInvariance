@@ -114,3 +114,130 @@ NORMALIZED_SCORES = {
     "so3_eig_gap": so3_eig_gap_normalized,
     "sorting_gap": sorting_gap_normalized,
 }
+
+
+# --- yaw / horizontal-plane degeneracy (plan §4.2, §4.3) -------------------
+# Real LiDAR objects live on the ground plane: roll/pitch are fixed by gravity
+# and yaw is the canonicalization nuisance.  The relevant singular set is the
+# set of horizontally *isotropic* objects, where the leading horizontal
+# principal axis is undefined.
+
+
+@torch.no_grad()
+def horizontal_covariance(x: torch.Tensor) -> torch.Tensor:
+    """Horizontal (xy) scatter matrix ``C = sum_i (p_i-mean)(p_i-mean)^T``, ``(B,2,2)``.
+
+    Uses the *unnormalized* scatter of the plan's ``C(X) = sum_i ...`` definition;
+    all scores built on it are ratios, so the normalization cancels.
+    """
+    xy = x[..., :2]
+    xc = xy - xy.mean(dim=1, keepdim=True)
+    return torch.bmm(xc.transpose(1, 2), xc)
+
+
+@torch.no_grad()
+def yaw_eigengap_normalized(x: torch.Tensor) -> torch.Tensor:
+    """``s_yaw = (lambda_1 - lambda_2) / (lambda_1 + lambda_2 + eps)`` in ``[0,1]``.
+
+    The primary Waymo/LiDAR degeneracy score (plan §4.2).  Dimensionless, so it
+    is comparable across object sizes and sensor ranges -- essential because the
+    plan requires controlling for object size and range (§21).  ``s_yaw = 0``
+    exactly on the horizontally isotropic (singular) stratum, where the leading
+    horizontal axis -- and hence the hard yaw canonicalizer -- is undefined.
+    """
+    e = torch.linalg.eigvalsh(horizontal_covariance(x))     # ascending, (B,2)
+    l2, l1 = e[:, 0], e[:, 1]
+    return ((l1 - l2) / (l1 + l2 + 1e-12)).clamp(0, 1)
+
+
+@torch.no_grad()
+def yaw_eigenvalues(x: torch.Tensor) -> torch.Tensor:
+    """Horizontal eigenvalues ``(lambda_1 >= lambda_2)``, ``(B,2)`` -- retained raw
+    per plan §4.2 ("Also retain: lambda1, lambda2 ...")."""
+    e = torch.linalg.eigvalsh(horizontal_covariance(x))
+    return torch.stack([e[:, 1], e[:, 0]], dim=-1)
+
+
+@torch.no_grad()
+def yaw_sign_moment_normalized(x: torch.Tensor) -> torch.Tensor:
+    """Degeneracy statistic of the 180-degree sign rule itself (plan §4.3).
+
+    The leading horizontal axis is only defined up to sign, so a hard yaw
+    canonicalizer must break the tie with a documented rule.  Here the rule is
+    the sign of the third moment along that axis; this score is the normalized
+    magnitude of that moment, ``|m_3| / (sum_i |proj_i|^3 + eps)``, which
+    vanishes exactly where the sign rule is undefined.
+
+    The plan is explicit that "the sign rule itself must also have a degeneracy
+    statistic if it can fail" -- so a full account of the singular set for yaw
+    canonicalization is ``{s_yaw = 0} union {sign moment = 0}``.
+    """
+    xy = x[..., :2]
+    xc = xy - xy.mean(dim=1, keepdim=True)
+    C = torch.bmm(xc.transpose(1, 2), xc)
+    _, V = torch.linalg.eigh(C)                  # ascending; last col = leading
+    axis = V[:, :, -1]                            # (B,2)
+    proj = torch.einsum("bnd,bd->bn", xc, axis)   # (B,N)
+    m3 = (proj ** 3).sum(dim=1).abs()
+    denom = (proj.abs() ** 3).sum(dim=1) + 1e-12
+    return (m3 / denom).clamp(0, 1)
+
+
+@torch.no_grad()
+def yaw_joint_degeneracy(x: torch.Tensor) -> torch.Tensor:
+    """``min(s_yaw, sign-moment)`` -- distance to the FULL yaw singular set.
+
+    A hard yaw canonicalizer can tear either by axis exchange (``s_yaw -> 0``) or
+    by sign flip (``sign moment -> 0``); the joint score is the distance to
+    whichever failure is nearer.  Both components are also retained separately so
+    the two mechanisms can be distinguished in the analysis.
+    """
+    return torch.minimum(yaw_eigengap_normalized(x), yaw_sign_moment_normalized(x))
+
+
+# --- molecular / 3D PCA degeneracy (plan §12) ------------------------------
+
+
+@torch.no_grad()
+def pca3_gaps(x: torch.Tensor, weights: torch.Tensor | None = None) -> dict:
+    """Normalized adjacent eigenvalue gaps of a 3D covariance (plan §12).
+
+    Returns ``s_12 = (l1-l2)/(l1+l2+eps)``, ``s_23 = (l2-l3)/(l2+l3+eps)``, the
+    primary score ``s_pca = min(s_12, s_23)``, the raw eigenvalues, and the
+    orientation (odd-moment) score used by the PCA sign rule.
+
+    ``weights``: optional per-atom weights ``(B, n)`` -- the plan asks for both
+    uniform weights and "a chemically meaningful deterministic weighting"
+    (atomic mass is the natural choice, giving the inertia tensor).  All gap
+    scores are ratios, so the weight normalization cancels.
+    """
+    xc = x - (x * weights.unsqueeze(-1)).sum(1, keepdim=True) / weights.sum(1).view(-1, 1, 1) \
+        if weights is not None else x - x.mean(dim=1, keepdim=True)
+    if weights is not None:
+        cov = torch.einsum("bn,bni,bnj->bij", weights, xc, xc)
+    else:
+        cov = torch.bmm(xc.transpose(1, 2), xc)
+    e, V = torch.linalg.eigh(cov)                 # ascending, (B,3)
+    l3, l2, l1 = e[:, 0], e[:, 1], e[:, 2]        # l1 >= l2 >= l3
+    s12 = ((l1 - l2) / (l1 + l2 + 1e-12)).clamp(0, 1)
+    s23 = ((l2 - l3) / (l2 + l3 + 1e-12)).clamp(0, 1)
+    # orientation/sign moments along each principal axis, scale-normalized
+    proj = torch.bmm(xc, V)                        # (B, n, 3)
+    m3 = (proj ** 3).sum(dim=1).abs()
+    den = (proj.abs() ** 3).sum(dim=1) + 1e-12
+    orient = (m3 / den).clamp(0, 1)                # (B,3)
+    return {
+        "s_12": s12, "s_23": s23,
+        "s_pca": torch.minimum(s12, s23),
+        "eigenvalues": torch.stack([l1, l2, l3], dim=-1),
+        "orientation_score": orient.min(dim=-1).values,
+        "orientation_scores_all": orient,
+        # distance to the full PCA singular set: gap OR sign degeneracy
+        "s_joint": torch.minimum(torch.minimum(s12, s23), orient.min(dim=-1).values),
+    }
+
+
+@torch.no_grad()
+def pca3_s_pca(x: torch.Tensor) -> torch.Tensor:
+    """``s_PCA = min(s_12, s_23)`` -- convenience wrapper for ``degeneracy_fn``."""
+    return pca3_gaps(x)["s_pca"]

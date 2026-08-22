@@ -1,0 +1,279 @@
+"""Regenerate every paper-facing figure and table from stored results (§1, §7).
+
+Nothing here re-runs a model.  It reads the saved per-run JSON and per-example
+arrays and rebuilds the figures, LaTeX tables, CSV summaries and JSON metadata,
+so a reviewer can regenerate all artifacts in seconds and so a plotting change
+never requires recomputing an experiment.
+
+That property is the point: every number in the paper traces to a saved raw
+result plus a deterministic aggregation, with the run manifest (config, seed,
+git commit, environment) sitting next to it.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+
+import numpy as np
+
+from .. import report
+from ..stats import conditioned_bins
+
+# experiment name -> (run-directory glob, results filename)
+SOURCES = {
+    "waymo_population": ("waymo-population-*", "waymo_population.json"),
+    "waymo_sensitivity": ("waymo-sensitivity-*", "waymo_sensitivity.json"),
+    "waymo_temporal": ("waymo-temporal-*", "waymo_temporal.json"),
+    "waymo_retrieval": ("waymo-retrieval-*", "waymo_retrieval.json"),
+    "spice_population": ("spice-population-*", "spice_population.json"),
+    "spice_energy_force": ("spice-energy-force-*", "spice_energy_force.json"),
+}
+
+
+def latest_runs(out_root="runs") -> dict:
+    """Most recent run directory for each experiment (timestamped names sort)."""
+    found = {}
+    for name, (pat, fname) in SOURCES.items():
+        cands = sorted(glob.glob(os.path.join(out_root, pat)))
+        cands = [c for c in cands if os.path.exists(os.path.join(c, fname))]
+        if cands:
+            found[name] = {"dir": cands[-1], "results": os.path.join(cands[-1], fname),
+                           "n_runs_available": len(cands)}
+    return found
+
+
+def _load(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def _manifest(run_dir):
+    p = os.path.join(run_dir, "manifest.json")
+    return _load(p) if os.path.exists(p) else {}
+
+
+def build(out_root="runs", report_dir="reports/artifacts", verbose=True):
+    """Rebuild all artifacts; returns a manifest of what was produced."""
+    os.makedirs(report_dir, exist_ok=True)
+    fig_dir = os.path.join(report_dir, "figures")
+    tab_dir = os.path.join(report_dir, "tables")
+    os.makedirs(fig_dir, exist_ok=True)
+    os.makedirs(tab_dir, exist_ok=True)
+
+    runs = latest_runs(out_root)
+    produced = {"figures": [], "tables": [], "csv": [], "sources": {}}
+    provenance = {}
+    for name, info in runs.items():
+        man = _manifest(info["dir"])
+        provenance[name] = {
+            "run_dir": info["dir"],
+            "git_commit": man.get("git", {}).get("commit"),
+            "git_dirty": man.get("git", {}).get("dirty"),
+            "seed": man.get("seed"),
+            "timestamp": man.get("timestamp"),
+            "config": man.get("config", {}),
+        }
+    produced["sources"] = provenance
+
+    # ---------------- Figure 1: near-singular mass -----------------------
+    for key, score_key, label in (
+            ("waymo_population", "s_yaw", "Waymo vehicles"),
+            ("spice_population", "s_pca", "SPICE molecules")):
+        if key not in runs:
+            continue
+        npz = glob.glob(os.path.join(runs[key]["dir"], "per_example", "*.npz"))
+        if not npz:
+            continue
+        z = np.load(npz[0], allow_pickle=False)
+        series = {}
+        if score_key in z:
+            series[label] = z[score_key]
+        for extra in ("s_sign", "s_12", "s_23", "orientation"):
+            if extra in z:
+                series[f"{label}: {extra}"] = z[extra]
+        if series:
+            p = report.plot_cdf(
+                series, os.path.join(fig_dir, f"fig1_{key}.png"),
+                xlabel="degeneracy score $s$",
+                title=f"Figure 1: near-singular mass, {label}",
+                thresholds=(0.01, 0.02, 0.05))
+            produced["figures"].append(os.path.basename(p))
+
+    # ---------------- Table 1: Waymo ------------------------------------
+    if "waymo_sensitivity" in runs:
+        res = _load(runs["waymo_sensitivity"]["results"])
+        rows = []
+        for label, e in res.get("methods", {}).items():
+            if label.startswith("_"):
+                continue
+            rkey = next((k for k in e if k.startswith("r=")), None)
+            if rkey is None:
+                continue
+            m = e[rkey]
+            rig = e.get("rigidity", {})
+            pose = e.get("pose_sensitivity_deg_per_m", {})
+            rows.append({
+                "method": label, "family": e.get("family", ""),
+                "sens_p50": m["median"], "sens_p95": m["p95"],
+                "sens_p99": m["p99"],
+                "rho_inv_s_sign": m["channels"]["s_sign"]["spearman_with_inv_s"]["spearman"],
+                "sigma_min_p05": rig.get("sigma_min", {}).get("p05", float("nan")),
+                "pose_sens_p99": pose.get("p99", float("nan")),
+            })
+        if rows:
+            cols = [("Method", "method"), ("Family", "family"),
+                    ("$S$ p50", "sens_p50"), ("$S$ p95", "sens_p95"),
+                    ("$S$ p99", "sens_p99"),
+                    (r"$\rho(S,1/s_{sign})$", "rho_inv_s_sign"),
+                    (r"$\sigma_{min}$ p05", "sigma_min_p05"),
+                    ("pose $S$ p99", "pose_sens_p99")]
+            tex = report.latex_table(
+                rows, cols,
+                caption="Waymo v2.0.1 validation, vehicle crops. Sensitivity is "
+                        "the unified Dirac-embedded object-space estimator at a "
+                        "fixed input radius; empirical estimates, not certified "
+                        "suprema.",
+                label="tab:waymo")
+            with open(os.path.join(tab_dir, "table1_waymo.tex"), "w") as f:
+                f.write(tex)
+            report.write_csv(rows, os.path.join(tab_dir, "table1_waymo.csv"))
+            produced["tables"] += ["table1_waymo.tex"]
+            produced["csv"] += ["table1_waymo.csv"]
+
+    # ---------------- Table 2: molecular --------------------------------
+    if "spice_energy_force" in runs:
+        res = _load(runs["spice_energy_force"]["results"])
+        rows = []
+        for name, e in res.get("methods", {}).items():
+            if "error" in e:
+                continue
+            fkey = next((k for k in e if k.startswith("force_sensitivity[")), None)
+            fs = e.get(fkey, {}) if fkey else {}
+            rows.append({
+                "method": name,
+                "energy_mae": e["energy"]["mae"],
+                "force_mae": e["force"]["mae"],
+                "force_mae_near": e["force"]["mae_near_sigma"],
+                "force_mae_far": e["force"]["mae_far_sigma"],
+                "energy_near_over_far": e["energy_vs_force_ratio"]["energy_near_over_far"],
+                "force_near_over_far": e["energy_vs_force_ratio"]["force_near_over_far"],
+                "sf_p95": fs.get("p95", float("nan")),
+                "sf_p99": fs.get("p99", float("nan")),
+                "group_evals": e.get("n_group_evals", 1),
+                "train_seconds": e.get("train_seconds", float("nan")),
+            })
+        if rows:
+            cols = [("Method", "method"), ("E MAE", "energy_mae"),
+                    ("F MAE", "force_mae"), (r"F MAE near $\Sigma$", "force_mae_near"),
+                    (r"F MAE far $\Sigma$", "force_mae_far"),
+                    ("E near/far", "energy_near_over_far"),
+                    ("F near/far", "force_near_over_far"),
+                    ("$S_F$ p95", "sf_p95"), ("$S_F$ p99", "sf_p99"),
+                    ("group evals", "group_evals")]
+            tex = report.latex_table(
+                rows, cols,
+                caption="SPICE 2.0.1, molecule-level split. Energies kcal/mol, "
+                        "forces kcal/mol/\\AA. Forces are obtained by autograd "
+                        "through the canonicalizer.",
+                label="tab:spice")
+            with open(os.path.join(tab_dir, "table2_spice.tex"), "w") as f:
+                f.write(tex)
+            report.write_csv(rows, os.path.join(tab_dir, "table2_spice.csv"))
+            produced["tables"] += ["table2_spice.tex"]
+            produced["csv"] += ["table2_spice.csv"]
+
+    # ---------------- Figure 2 / 4: conditioned sensitivity -------------
+    if "waymo_sensitivity" in runs:
+        res = _load(runs["waymo_sensitivity"]["results"])
+        methods = res.get("methods", {})
+        for cname in ("s_yaw", "s_sign"):
+            panels = {}
+            for label, e in methods.items():
+                if label.startswith("_"):
+                    continue
+                rkey = next((k for k in e if k.startswith("r=")), None)
+                if rkey and cname in e[rkey].get("channels", {}):
+                    panels[label] = e[rkey]["channels"][cname]["bins_log"]
+            if panels:
+                p = report.plot_failure_modes(
+                    panels, os.path.join(fig_dir, f"fig4_failure_modes_{cname}.png"),
+                    title=f"Figure 4: sensitivity as {cname} $\\to 0$")
+                if p:
+                    produced["figures"].append(os.path.basename(p))
+            hard = methods.get("yaw-hard-pca")
+            if hard:
+                rkey = next((k for k in hard if k.startswith("r=")), None)
+                ch = hard[rkey]["channels"].get(cname) if rkey else None
+                if ch:
+                    p = report.plot_degeneracy_conditioned(
+                        ch["bins_log"],
+                        os.path.join(fig_dir, f"fig2_hard_pca_{cname}.png"),
+                        ylabel="$\\hat S_\\epsilon$",
+                        title=f"Figure 2: hard PCA sensitivity vs {cname}",
+                        fit=ch.get("powerlaw"))
+                    if p:
+                        produced["figures"].append(os.path.basename(p))
+
+    # ---------------- Figure 5: molecular energy vs force ---------------
+    if "spice_energy_force" in runs:
+        res = _load(runs["spice_energy_force"]["results"])
+        for name, e in res.get("methods", {}).items():
+            if "error" in e:
+                continue
+            panels = {"energy MAE": e["energy"]["bins_log_s_pca"],
+                      "force MAE": e["force"]["bins_log_s_pca"]}
+            fkey = next((k for k in e if k.startswith("force_sensitivity[")), None)
+            if fkey:
+                panels["force sensitivity"] = e[fkey]["bins_log_s_pca"]
+            p = report.plot_failure_modes(
+                panels,
+                os.path.join(fig_dir, f"fig5_{name.replace('=','_')}.png"),
+                title=f"Figure 5 ({name}): energy vs force vs $s_{{PCA}}$")
+            if p:
+                produced["figures"].append(os.path.basename(p))
+
+    # ---------------- Figure 6: empirical Pareto frontier ---------------
+    pts = []
+    if "waymo_sensitivity" in runs:
+        res = _load(runs["waymo_sensitivity"]["results"])
+        for label, e in res.get("methods", {}).items():
+            if label.startswith("_"):
+                continue
+            rkey = next((k for k in e if k.startswith("r=")), None)
+            if not rkey:
+                continue
+            rig = e.get("rigidity", {}).get("sigma_min", {})
+            pts.append({"family": e.get("family", "?"), "label": label,
+                        "sensitivity_p95": e[rkey]["p95"],
+                        "rigidity": rig.get("median", float("nan")),
+                        "group_evals": e.get("n_output_poses", 1)})
+    if pts:
+        p = report.plot_pareto_families(
+            pts, os.path.join(fig_dir, "fig6_pareto_sensitivity_vs_rigidity.png"),
+            x_key="sensitivity_p95", y_key="rigidity",
+            x_label="sensitivity p95 (lower is better)",
+            y_label="frame rigidity $\\sigma_{min}$ (higher is better)",
+            title="Figure 6: empirical constrained frontier over evaluated "
+                  "configurations")
+        if p:
+            produced["figures"].append(os.path.basename(p))
+
+    with open(os.path.join(report_dir, "artifact_manifest.json"), "w") as f:
+        json.dump(produced, f, indent=2)
+    if verbose:
+        print(f"[artifacts] {len(produced['figures'])} figures, "
+              f"{len(produced['tables'])} LaTeX tables, "
+              f"{len(produced['csv'])} CSVs -> {report_dir}")
+        for name, p in provenance.items():
+            print(f"  {name}: {p['run_dir']} (commit "
+                  f"{str(p['git_commit'])[:8]}, seed {p['seed']})")
+        missing = set(SOURCES) - set(runs)
+        if missing:
+            print(f"  not yet run: {sorted(missing)}")
+    return produced
+
+
+def run(*, seed=0, device=None, out_root="runs", quick=False,
+        report_dir="reports/artifacts"):
+    return build(out_root=out_root, report_dir=report_dir)

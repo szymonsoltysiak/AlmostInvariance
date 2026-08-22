@@ -10,6 +10,19 @@ Commands
   phase4                          symmetry-aware pose ambiguity (synthetic)
   phase5 --molecule aspirin       MD17 molecular
   phase6                          temporal consistency (synthetic)
+
+ICLR real-data experiments (docs/iclr_experiment_plan.md)
+  spice-population                B4: SPICE near-singular mass vs MD17 (§17)
+  spice-energy-force              B1-B3: energy vs force near Sigma (§14-16)
+  artifacts                       regenerate every paper figure/table from
+                                  stored results (no model re-runs)
+  final-report                    write reports/iclr_realdata_results.md
+  waymo-check                     verify Waymo licence/auth + unprojection
+  waymo-cache --segments N        build the Waymo object-crop cache
+  waymo-population                A1: Waymo near-singular mass (§5)
+  waymo-sensitivity               A2: degeneracy-conditioned sensitivity (§6)
+  waymo-temporal                  A3: natural temporal tearing (§7)
+  waymo-retrieval                 A4: same-object retrieval (§8)
   h5                              H5 mixture-distribution experiment
   scaling                         scaling-law (log-log) fits
   downstream                      downstream task consequence
@@ -54,8 +67,71 @@ def main(argv=None):
     _common(sub.add_parser("phase4"))
 
     prep = sub.add_parser("prepare")
-    prep.add_argument("--dataset", required=True, choices=["modelnet40", "md17"])
+    prep.add_argument("--dataset", required=True,
+                      choices=["modelnet40", "md17", "spice"])
     prep.add_argument("--molecule", default="aspirin")
+
+    sp = sub.add_parser("spice-population"); _common(sp)
+    sp.add_argument("--per-subset-cap", type=int, default=1200)
+    sp.add_argument("--max-conformers", type=int, default=8)
+    sp.add_argument("--max-molecules", type=int, default=None)
+
+    se = sub.add_parser("spice-energy-force"); _common(se)
+    se.add_argument("--train-molecules", type=int, default=300)
+    se.add_argument("--test-molecules", type=int, default=80)
+    se.add_argument("--max-conformers", type=int, default=40)
+    se.add_argument("--min-conformers", type=int, default=40)
+    se.add_argument("--steps", type=int, default=2500)
+    se.add_argument("--grid-size", type=int, default=8)
+    se.add_argument("--methods", default=None,
+                    help="comma-separated subset of methods to run")
+
+    ar = sub.add_parser("artifacts"); _common(ar)
+    ar.add_argument("--report-dir", default="reports/artifacts")
+
+    fr = sub.add_parser("final-report"); _common(fr)
+    fr.add_argument("--path", default="reports/iclr_realdata_results.md")
+
+    wc = sub.add_parser("waymo-check")
+    wc.add_argument("--split", default="validation")
+    wc.add_argument("--segment", default=None,
+                    help="segment id to validate unprojection on "
+                         "(default: the first listed)")
+
+    wb = sub.add_parser("waymo-cache")
+    wb.add_argument("--split", default="validation")
+    wb.add_argument("--segments", type=int, default=None,
+                    help="number of segments to cache (default: all)")
+    wb.add_argument("--min-points", type=int, default=5)
+    wb.add_argument("--keep-parquet", action="store_true")
+    wb.add_argument("--workers", type=int, default=10)
+
+    wp = sub.add_parser("waymo-population"); _common(wp)
+    wp.add_argument("--n-points", type=int, default=256)
+    wp.add_argument("--min-points", type=int, default=1)
+    wp.add_argument("--max-observations", type=int, default=None)
+
+    ws = sub.add_parser("waymo-sensitivity"); _common(ws)
+    ws.add_argument("--n-points", type=int, default=256)
+    ws.add_argument("--min-points", type=int, default=10)
+    ws.add_argument("--max-observations", type=int, default=6000)
+    ws.add_argument("--restarts", type=int, default=16)
+
+    wt = sub.add_parser("waymo-temporal"); _common(wt)
+    wt.add_argument("--n-points", type=int, default=256)
+    wt.add_argument("--min-points", type=int, default=10)
+    wt.add_argument("--min-track-length", type=int, default=20)
+    wt.add_argument("--max-tracks", type=int, default=None)
+    wt.add_argument("--case-studies", type=int, default=8)
+
+    wr = sub.add_parser("waymo-retrieval"); _common(wr)
+    wr.add_argument("--n-points", type=int, default=256)
+    wr.add_argument("--min-points", type=int, default=20)
+    wr.add_argument("--min-track-length", type=int, default=12)
+    wr.add_argument("--min-gap", type=int, default=10)
+    wr.add_argument("--steps", type=int, default=1200)
+    wr.add_argument("--batch", type=int, default=48)
+    wr.add_argument("--methods", default=None)
 
     cal = sub.add_parser("calibrate")
     cal.add_argument("--group", default="SO3")
@@ -71,6 +147,12 @@ def main(argv=None):
         return
     if args.cmd == "prepare":
         from .datasets.real import prepare_modelnet40, prepare_md17
+        if args.dataset == "spice":
+            from .datasets.spice import build_index, prepare_spice
+            print("Present at:", prepare_spice())
+            idx = build_index()
+            print(f"{idx['n_molecules']} molecules / {idx['n_conformers']} conformers")
+            return
         if args.dataset == "modelnet40":
             print("Prepared at:", prepare_modelnet40())
         elif args.dataset == "md17":
@@ -91,6 +173,28 @@ def main(argv=None):
         else:
             x = permutation_points(64, n=g.n, gap=0.4, generator=gen)[0]
         print(calibrate(g, x))
+        return
+
+    if args.cmd == "waymo-check":
+        import json
+        from .datasets import waymo
+        acc = waymo.check_access(args.split)
+        print(json.dumps(acc, indent=2))
+        if not acc["ok"]:
+            raise SystemExit("Waymo access unavailable -- see the hint above.")
+        seg = args.segment or waymo.list_segments(args.split)[0]
+        print(f"Validating range-image unprojection on segment {seg} ...")
+        paths = waymo.download_segment(seg, split=args.split)
+        print(json.dumps(waymo.verify_extraction(paths), indent=2))
+        return
+    if args.cmd == "waymo-cache":
+        from .datasets import waymo
+        store, meta = waymo.build_cache(
+            split=args.split, n_segments=args.segments,
+            min_points=args.min_points, keep_parquet=args.keep_parquet,
+            workers=args.workers)
+        print(f"cached -> {store.cache_dir}")
+        print(f"observations: {meta['index_summary']}")
         return
 
     kw = dict(seed=args.seed, device=args.device, out_root=args.out_root, quick=args.quick)
@@ -122,6 +226,42 @@ def main(argv=None):
         X.downstream.run(**kw)
     elif args.cmd == "frontiers":
         X.frontiers.run(**kw)
+    elif args.cmd == "waymo-population":
+        X.waymo_population.run(n_points=args.n_points,
+                               min_points=args.min_points,
+                               max_observations=args.max_observations, **kw)
+    elif args.cmd == "waymo-sensitivity":
+        X.waymo_sensitivity.run(n_points=args.n_points,
+                                min_points=args.min_points,
+                                max_observations=args.max_observations,
+                                restarts=args.restarts, **kw)
+    elif args.cmd == "waymo-temporal":
+        X.waymo_temporal.run(n_points=args.n_points, min_points=args.min_points,
+                             min_track_length=args.min_track_length,
+                             max_tracks=args.max_tracks,
+                             n_case_studies=args.case_studies, **kw)
+    elif args.cmd == "spice-energy-force":
+        X.spice_energy_force.run(
+            n_train_molecules=args.train_molecules,
+            n_test_molecules=args.test_molecules,
+            max_conformers_per_molecule=args.max_conformers,
+            min_conformers=args.min_conformers,
+            steps=args.steps, grid_size=args.grid_size,
+            methods=(args.methods.split(",") if args.methods else None), **kw)
+    elif args.cmd == "waymo-retrieval":
+        X.waymo_retrieval.run(
+            n_points=args.n_points, min_points=args.min_points,
+            min_track_length=args.min_track_length, min_gap=args.min_gap,
+            steps=args.steps, batch=args.batch,
+            methods=(args.methods.split(",") if args.methods else None), **kw)
+    elif args.cmd == "final-report":
+        X.final_report.build(out_root=args.out_root, path=args.path)
+    elif args.cmd == "artifacts":
+        X.paper_artifacts.build(out_root=args.out_root, report_dir=args.report_dir)
+    elif args.cmd == "spice-population":
+        X.spice_population.run(per_subset_cap=args.per_subset_cap,
+                               max_conformers_per_molecule=args.max_conformers,
+                               max_molecules=args.max_molecules, **kw)
 
 
 if __name__ == "__main__":

@@ -10,3 +10,5 @@ __pycache__/
 exp1/results/training_results.txt
 
 constructions.md
+# generated paper artifacts: regenerate with `make iclr-figures`
+reports/artifacts/
