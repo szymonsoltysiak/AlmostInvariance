@@ -21,6 +21,7 @@ ICLR real-data experiments (docs/iclr_experiment_plan.md)
   final-report                    write reports/iclr_realdata_results.md
   results-digest                  write RESULTS_ICLR.md (all results + summary)
   validate-results                check reports trace to stored raw results
+  seed-aggregate                  aggregate learned results across seeds (§13)
   waymo-check                     verify Waymo licence/auth + unprojection
   waymo-cache --segments N        build the Waymo object-crop cache
   waymo-population                A1: Waymo near-singular mass (§5)
@@ -118,6 +119,11 @@ def main(argv=None):
 
     ar = sub.add_parser("artifacts"); _common(ar)
     ar.add_argument("--report-dir", default="reports/artifacts")
+
+    sa = sub.add_parser("seed-aggregate"); _common(sa)
+    sa.add_argument("--report-dir", default="reports")
+    sa.add_argument("--include-nonfinal", action="store_true",
+                    help="also aggregate runs not marked --final")
 
     vr = sub.add_parser("validate-results"); _common(vr)
     vr.add_argument("--require-final", action="store_true",
@@ -335,6 +341,10 @@ def main(argv=None):
             min_track_length=args.min_track_length, min_gap=args.min_gap,
             steps=args.steps, batch=args.batch,
             methods=(args.methods.split(",") if args.methods else None), **kw)
+    elif args.cmd == "seed-aggregate":
+        X.seed_aggregate.build(out_root=args.out_root,
+                               report_dir=args.report_dir,
+                               require_final=not args.include_nonfinal)
     elif args.cmd == "validate-results":
         X.validate_results.build(out_root=args.out_root,
                                  require_final=args.require_final,
