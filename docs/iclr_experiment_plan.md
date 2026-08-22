@@ -427,3 +427,43 @@ Deviations from the brief, with reasons. Kept current through Stage 7.
 | 3 | §20 "at least 3 training seeds" | 1 seed at Stage 3, 3 seeds at Stage 5 | Exactly as §20 instructs for expensive experiments. |
 | 4 | §2H equivariant baseline | Small, deliberately un-tuned | §2H explicitly says not to over-optimize it. Stated as a limitation rather than presented as a fair SOTA comparison. |
 | 5 | GPU | All models ≤4.5 GB | 44.2/48 GB held by another user's job. Sizes are config-driven so headline numbers can be regenerated at larger scale. |
+
+## 8. How final runs are executed
+
+A run marked `--final` refuses to start from a dirty working tree, so its
+numbers trace to a named commit. That guard interacts badly with a long queue:
+editing anything tracked while the queue drains makes every later run fail. It
+did, and five runs were lost that way.
+
+Final runs are therefore executed from a git worktree detached at the commit
+being frozen, which is immune to edits in the main checkout:
+
+```sh
+git worktree add --detach "$WT" "$(git rev-parse HEAD)"
+ln -s "$REPO/data"  "$WT/data"      # 61 GB, gitignored, shared not copied
+ln -s "$REPO/.venv" "$WT/.venv"
+printf '/data\n/.venv\n' >> "$REPO/.git/info/exclude"   # symlinks are not
+                          # matched by the "data/" and ".venv/" gitignore
+                          # entries, and a linked worktree consults the
+                          # COMMON git dir's exclude file, not its own
+cd "$WT" && "$REPO/.venv/bin/python" -m stabench.run <experiment> \
+    --final --seed 0 --out-root "$REPO/runs"
+```
+
+Results land in the main `runs/` tree where every generator looks. Verified
+mid-run: main checkout dirty, worktree clean, guard passes.
+
+Two further traps, both hit in practice:
+
+* **Do not gate a queued run on `pgrep -f "stabench.run ..."`.** The shell that
+  writes the driver script has the pattern in its own command line, as heredoc
+  text, so `pgrep` matches the launcher and the driver waits on its own parent
+  forever. Run the queue sequentially instead; then no waiting is needed.
+* **`end_time` in a manifest is the time of the last manifest write**, not the
+  run's end. Manifests are written early on purpose, so a killed run keeps a
+  stamp that looks like a two-second success. Presence of the results file is
+  what distinguishes them, and `validate-results` lists the directories that
+  have a manifest and no results.
+
+`python -m stabench.run validate-results --stopping-conditions` renders §28 as
+a checklist, each item resolved by querying the stored runs.
