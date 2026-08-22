@@ -7,7 +7,8 @@
     "appendix": [
       "paretoA_stability_vs_rigidity.png",
       "paretoB_stability_vs_task.png",
-      "paretoC_compute_vs_stability.png"
+      "paretoC_compute_vs_stability.png",
+      "paretoD_object_vs_pose_stability.png"
     ]
   },
   "sources": {
@@ -17,9 +18,9 @@
     "waymo_temporal": "runs/waymo-temporal-vehicle-20260822-132635",
     "waymo_temporal_pedestrian": "runs/waymo-temporal-pedestrian-20260822-132603",
     "waymo_class_comparison": "runs/waymo-class-comparison-20260822-132122",
-    "waymo_retrieval": "runs/waymo-retrieval-20260822-093331",
+    "waymo_retrieval": "runs/waymo-retrieval-20260822-135500",
     "waymo_intervention": "runs/waymo-intervention-20260822-092322",
-    "spice_population": "runs/spice-population-20260821-225951",
+    "spice_population": "runs/spice-population-20260822-140322",
     "spice_energy_force": "runs/spice-energy-force-20260822-014256",
     "pcam": "runs/pcam-20260822-093612",
     "jetclass": "runs/jetclass-20260822-094800"

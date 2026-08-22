@@ -2,7 +2,7 @@
 
 ## 1. Frozen experimental protocol
 
-Every final run refuses to start from a dirty working tree, so each number below traces to a named commit. Manifests additionally record hostname, package versions, start and end time, and the resolved config.
+Every final run refuses to start from a dirty working tree, so each number below traces to a named commit. Manifests additionally record hostname, package versions, the resolved config, the start time and the time of the last manifest write -- which is the end time for a run that completed, since the manifest is also written early so a later failure cannot cost the run its provenance. A directory with a manifest and no results file is an interrupted run and is invisible to every generator; `validate-results` lists them.
 
 | run | directory | commit | tree | seed | final |
 |---|---|---|---|---|---|
@@ -13,9 +13,9 @@ Every final run refuses to start from a dirty working tree, so each number below
 | waymo_temporal | `waymo-temporal-vehicle-20260822-132635` | `f1aa631229` | clean | 0 | yes |
 | waymo_temporal_pedestrian | `waymo-temporal-pedestrian-20260822-132603` | `f1aa631229` | clean | 0 | yes |
 | waymo_class_comparison | `waymo-class-comparison-20260822-132122` | `a163b59700` | clean | 0 | yes |
-| waymo_retrieval | `waymo-retrieval-20260822-135500` | `a391005061` | clean | 0 | yes |
+| waymo_retrieval | `waymo-retrieval-20260822-141004` | `9883230172` | clean | 0 | yes |
 | waymo_intervention | `waymo-intervention-20260822-092322` | `70a316da97` | **DIRTY** | 0 | no |
-| spice_population | `spice-population-20260821-225951` | `efbc35a12a` | **DIRTY** | 0 | no |
+| spice_population | `spice-population-20260822-140322` | `de84784a89` | clean | 0 | yes |
 | spice_energy_force | `spice-energy-force-20260822-014256` | `d27e4e6ce6` | **DIRTY** | 0 | no |
 | pcam | `pcam-20260822-093612` | `70a316da97` | **DIRTY** | 0 | no |
 | jetclass | `jetclass-20260822-094800` | `0fee688c19` | **DIRTY** | 0 | no |
@@ -79,6 +79,8 @@ Both spaces measured under the **same** perturbations.
 | boltzmann(eps=0.5) | s_sign | object | 0.9735 | 0.9982 | **1.0x** | -0.456 |
 | group-average(K=36) | s_yaw | object | 0.6421 | 0.6417 | **1.0x** | 0.010 |
 | group-average(K=36) | s_sign | object | 0.6436 | 0.6401 | **1.0x** | 0.023 |
+
+At a single common radius (r = 0.2, the radius at which the projected pose is measured) pose-space sensitivity exceeds object-space sensitivity for **every** method that defines a single rigid pose, by 3.6x to 47.3x (largest: `yaw-relaxed-sign(t=0.05)`). Methods that return a set or a distribution have no single pose to perturb and are therefore absent from this comparison rather than scoring well in it.
 
 **What this supports.** Pose-space sensitivity is larger and localises more sharply than object-space sensitivity, so object-space alone understates selector instability. What it does **not** support is that object space misses the effect entirely: at a large enough radius object space shows it too, and at the smallest radius tested neither space detects it, because a small perturbation cannot flip a finite-sample third moment.
 
@@ -265,7 +267,7 @@ Retained deliberately; a suite that reports only its positives is not evidence.
 
 **Claim.** The stability a relaxation buys can cost localized information loss rather than a uniform accuracy penalty.
 
-* *Supporting run:* `waymo-retrieval-20260822-135500`
+* *Supporting run:* `waymo-retrieval-20260822-141004`
 * *Figure / table:* Waymo main figure panel D; §6 tables
 * *Statistical evidence:* Recall@1 near versus far from the active stratum, with track-clustered intervals and paired comparisons on identical queries
 * *Necessary qualification:* one retrieval task and one encoder; canonicalization does not raise accuracy here at all, so this is a statement about where the cost falls rather than about accuracy overall

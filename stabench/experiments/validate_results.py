@@ -455,6 +455,34 @@ def check_stopping_conditions(out_root="runs") -> list:
     return out
 
 
+def check_incomplete_runs(out_root="runs") -> list:
+    """Report run directories with a manifest but no results file.
+
+    A run that was killed keeps the ``end_time`` of its early provenance write,
+    which makes it look on paper like a run that finished in two seconds.  The
+    results file is what actually distinguishes the two, so list the ones that
+    lack it.  Reporting is enough: these directories are already invisible to
+    every generator, which requires the results file before it will read a run.
+    """
+    out = []
+    for d in sorted(glob.glob(os.path.join(out_root, "*"))):
+        mp = os.path.join(d, "manifest.json")
+        if not os.path.exists(mp):
+            continue
+        m = _man(d)
+        name = m.get("name") or os.path.basename(d)
+        results = [x for x in os.listdir(d)
+                   if x.endswith(".json") and x != "manifest.json"]
+        if results:
+            continue
+        out.append(Finding(
+            "WARN", "incomplete-run",
+            f"{os.path.basename(d)} has a manifest but no results file: "
+            f"interrupted or still running ({name}, "
+            f"final={bool(m.get('final'))}). Generators skip it."))
+    return out
+
+
 def check_artifact_provenance(report_dir="reports/artifacts") -> list:
     """Artifacts must record which run each came from."""
     p = os.path.join(report_dir, "artifact_manifest.json")
@@ -489,6 +517,7 @@ def build(out_root="runs", require_final=False, strict=False,
               + check_prose_vs_tables(out_root)
               + check_forbidden_claims()
               + check_final_runs_used(out_root)
+              + check_incomplete_runs(out_root)
               + check_artifact_provenance()
               + (check_stopping_conditions(out_root) if stopping else []))
     fails = [c for c in checks if c.level == "FAIL"]

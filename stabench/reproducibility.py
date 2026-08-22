@@ -136,6 +136,18 @@ class RunManifest:
             json.dump(_to_plain(obj), f, indent=2)
 
     def write(self):
+        """Write the manifest, stamping the time of this write.
+
+        Experiments call this twice: once as soon as the run directory exists,
+        so that a later failure cannot cost the run its provenance, and once on
+        completion.  ``end_time`` therefore means *time of the most recent
+        manifest write*, and it is only the run's end time for a run that
+        finished.  A run that was interrupted keeps the early stamp, so
+        ``end_time`` alone cannot be used to tell a killed run from a fast one
+        -- presence of the results file is what distinguishes them, and
+        ``validate-results`` reports run directories that have a manifest but
+        no results.
+        """
         self.data["end_time"] = datetime.now(timezone.utc).isoformat()
         self.save_json(self.data, "manifest.json")
         return self.dir

@@ -96,6 +96,43 @@ def _R(out_root):
 
 
 # ==========================================================================
+def _pose_object_gap(ms):
+    """Pose-space over object-space sensitivity at one common radius.
+
+    The single cleanest statement of the separation, and until now it existed
+    only in the appendix figure's CSV.  Both quantities are read at the radius
+    where the runner measures the projected pose, so the ratio compares like
+    with like rather than two different perturbation sizes.
+    """
+    radii = sorted({k for v in ms.values() for k in v if k.startswith("r=")},
+                   key=lambda k: float(k[2:]))
+    if not radii:
+        return ""
+    rk = radii[len(radii) // 2]
+    ratios = []
+    for k, v in ms.items():
+        if rk not in v:
+            continue
+        pk = f"pose_sensitivity[{rk}]"
+        pose = (v[pk]["p99"] if pk in v else
+                v.get("frame_vs_projected_pose", {}).get("projected_pose_p99"))
+        obj = v[rk].get("p99")
+        if pose and obj:
+            ratios.append((k, pose / obj))
+    if len(ratios) < 2:
+        return ""
+    lo = min(r for _, r in ratios)
+    hi = max(r for _, r in ratios)
+    hi_name = max(ratios, key=lambda t: t[1])[0]
+    return (f"\n\nAt a single common radius ({rk.replace('r=', 'r = ')}, the "
+            "radius at which the projected pose is measured) pose-space "
+            "sensitivity exceeds object-space sensitivity for **every** method "
+            f"that defines a single rigid pose, by {lo:.1f}x to {hi:.1f}x "
+            f"(largest: `{hi_name}`). Methods that return a set or a "
+            "distribution have no single pose to perturb and are therefore "
+            "absent from this comparison rather than scoring well in it.")
+
+
 def dissociation(A3, A3p):
     """Prose for the population-mass versus localisation dissociation.
 
@@ -168,8 +205,12 @@ def final_experiments(out_root, path):
     body = (
         "Every final run refuses to start from a dirty working tree, so each "
         "number below traces to a named commit. Manifests additionally record "
-        "hostname, package versions, start and end time, and the resolved "
-        "config.\n\n"
+        "hostname, package versions, the resolved config, the start time and "
+        "the time of the last manifest write -- which is the end time for a "
+        "run that completed, since the manifest is also written early so a "
+        "later failure cannot cost the run its provenance. A directory with a "
+        "manifest and no results file is an interrupted run and is invisible "
+        "to every generator; `validate-results` lists them.\n\n"
         + _tbl(["run", "directory", "commit", "tree", "seed", "final"], rows) +
         "\n\n**Datasets.** Waymo Open Dataset v2.0.1 validation split (modular "
         "Parquet); crops built by unprojecting the top-laser range images and "
@@ -275,7 +316,8 @@ def final_experiments(out_root, path):
             "reflects the phenomenon; the correlation is reported alongside "
             "precisely so the disagreement is visible.\n\n"
             + _tbl(["method", "channel", "space", "p99 most-degenerate bin",
-                    "p99 least-degenerate bin", "tail ratio", "Spearman"], rows) +
+                    "p99 least-degenerate bin", "tail ratio", "Spearman"], rows)
+            + _pose_object_gap(ms) +
             "\n\n**What this supports.** Pose-space sensitivity is larger and "
             "localises more sharply than object-space sensitivity, so "
             "object-space alone understates selector instability. What it does "

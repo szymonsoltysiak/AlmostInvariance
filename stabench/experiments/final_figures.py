@@ -12,7 +12,7 @@ Three deliverables:
 * **§25 molecular** -- SPICE-vs-MD17 population, force sensitivity against
   degeneracy, force sensitivity against canonicalizer sensitivity, and the
   sensitivity tail by method family.
-* **§23 Pareto** -- three panels, with object-space and pose-space stability
+* **§23 Pareto** -- four panels, with object-space and pose-space stability
   kept distinct.  Never described as a theoretical bound.
 """
 from __future__ import annotations
@@ -282,18 +282,77 @@ def molecular_main(runs, out_path):
     return out_path
 
 
+def _pose_vs_object_panel(pts, out_path):
+    """Object-space against pose-space sensitivity, log-log, with a y=x line.
+
+    This is deliberately NOT drawn as a Pareto frontier.  Both axes are
+    "lower is better", so no trade-off curve exists to trace; the figure exists
+    to show that the two quantities disagree.  A point far above the diagonal
+    is a method that looks stable when the object is measured and is not stable
+    when the pose is.
+    """
+    sub = [p for p in pts if np.isfinite(p.get("object_sens_p99", np.nan))
+           and p.get("pose_stability") is not None
+           and np.isfinite(p.get("pose_stability", np.nan))]
+    if len(sub) < 2:
+        return None
+    fig, ax = plt.subplots(figsize=(6.4, 5.0))
+    xs = np.array([p["object_sens_p99"] for p in sub])
+    ys = np.array([-p["pose_stability"] for p in sub])
+    lo = min(xs.min(), ys.min()) * 0.6
+    hi = max(xs.max(), ys.max()) * 2.4  # headroom for the top label
+    ax.plot([lo, hi], [lo, hi], ls="--", lw=1, color="0.5",
+            label="equal sensitivity (y = x)")
+    fams = sorted({p.get("family", "?") for p in sub})
+    cmap = plt.get_cmap("tab10")
+    for i, fam in enumerate(fams):
+        f = [p for p in sub if p.get("family", "?") == fam]
+        ax.scatter([p["object_sens_p99"] for p in f],
+                   [-p["pose_stability"] for p in f],
+                   s=70, color=cmap(i % 10), edgecolor="k", lw=0.5,
+                   zorder=3, label=fam)
+    # Alternate the label offsets so near-coincident points stay readable.
+    for j, p in enumerate(sorted(sub, key=lambda q: q["object_sens_p99"])):
+        dy = 1.35 if j % 2 == 0 else 0.62
+        ax.annotate(p["label"], (p["object_sens_p99"],
+                                 -p["pose_stability"] * dy),
+                    fontsize=6.5, ha="center",
+                    va="bottom" if j % 2 == 0 else "top")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(lo, hi)
+    ax.set_xlabel("object-space sensitivity p99 (lower better)")
+    ax.set_ylabel("pose-space sensitivity p99 (lower better)")
+    ax.set_title("Object-space stability does not capture pose-space "
+                 f"stability (n = {len(sub)})", fontsize=9)
+    ax.grid(alpha=0.3, which="both")
+    ax.legend(fontsize=7, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    return out_path
+
+
 def pareto(runs, out_dir):
-    """§23: three Pareto panels, object- and pose-space stability distinct."""
+    """§23: Pareto panels, object- and pose-space stability kept distinct."""
     made = []
     if "waymo_sensitivity" not in runs:
         return made
     r = _load(runs["waymo_sensitivity"]["results"])
     ms = {k: v for k, v in r.get("methods", {}).items() if not k.startswith("_")}
-    rk = None
-    for v in ms.values():
-        rk = next((k for k in v if k.startswith("r=")), None)
-        if rk:
-            break
+    # Pin every panel to ONE named radius.  The previous code took whichever
+    # "r=" key came first, which is the *smallest* radius, while the pose-space
+    # measurement is recorded at the middle one -- so the axes of a single plot
+    # could describe perturbations of different sizes.  The middle radius is
+    # chosen because that is where the runner computes frame-versus-projected
+    # pose, and it is named in the axis labels so the reader can see it.
+    radii = sorted({k for v in ms.values() for k in v if k.startswith("r=")},
+                   key=lambda k: float(k[2:]))
+    if not radii:
+        return made
+    rk = radii[len(radii) // 2]
+    rlab = rk.replace("r=", "r = ")
     task = {}
     if "waymo_retrieval" in runs:
         rr = _load(runs["waymo_retrieval"]["results"])
@@ -305,54 +364,72 @@ def pareto(runs, out_dir):
     for k, v in ms.items():
         if rk not in v:
             continue
-        pk = next((x for x in v if x.startswith("pose_sensitivity[")), None)
+        # Pose-space stability is only defined for a method that returns a
+        # single rigid pose: a set-valued or distributional method has no one
+        # pose to perturb, and no-canon has none at all.  Those methods are
+        # absent from panel D by construction rather than by omission.
+        pk = f"pose_sensitivity[{rk}]" if f"pose_sensitivity[{rk}]" in v else None
+        pose_p99 = v[pk]["p99"] if pk else (
+            v.get("frame_vs_projected_pose", {}).get("projected_pose_p99"))
         fam = v.get("family", "?")
-        # match retrieval names loosely to the sensitivity roster
-        t = next((tv for tk, tv in task.items()
-                  if tk.replace("-", "") in k.replace("yaw-", "").replace("-", "")
-                  or k.replace("yaw-", "").replace("-", "") in tk.replace("-", "")),
-                 float("nan"))
+        # The retrieval roster and the sensitivity roster are not identical --
+        # retrieval trains a model per arm, so it evaluates fewer -- and the
+        # names are matched by substring.  Record WHICH arm each row was paired
+        # with, so a wrong pairing is visible in the CSV instead of silently
+        # moving a point on the plot.  Arms with no counterpart stay NaN and are
+        # simply absent from the task panel.
+        def _norm(x):
+            return x.replace("yaw-", "").replace("-", "")
+        match = next((tk for tk in task
+                      if _norm(tk) in _norm(k) or _norm(k) in _norm(tk)), None)
+        t = task[match] if match else float("nan")
         pts.append({
             "family": fam, "label": k.replace("yaw-", ""),
             "object_stability": -v[rk]["p99"],
-            "pose_stability": (-v[pk]["p99"] if pk else float("nan")),
+            "pose_stability": (-pose_p99 if pose_p99 is not None
+                               else float("nan")),
             "object_sens_p99": v[rk]["p99"],
             "invariance_proxy": v[rk]["channels"]["s_sign"]
                 .get("tail_ratio_p99", {}).get("ratio", float("nan")),
             "compute": max(v.get("n_group_evals", 1), 1),
             "task": t,
+            "task_matched_to": match or "",
             "rigidity": v.get("rigidity", {}).get("sigma_min", {}).get("p05",
                                                                       float("nan")),
         })
     specs = [
         ("object_sens_p99", "rigidity",
-         "object-space sensitivity p99 (lower better)",
+         f"object-space sensitivity p99 at {rlab} (lower better)",
          "frame rigidity $\\sigma_{min}$ p05 (higher better)",
          "paretoA_stability_vs_rigidity.png"),
         ("object_sens_p99", "task",
-         "object-space sensitivity p99 (lower better)",
+         f"object-space sensitivity p99 at {rlab} (lower better)",
          "retrieval Recall@1 (higher better)",
          "paretoB_stability_vs_task.png"),
         ("compute", "object_stability",
          "group evaluations per forward (cost)",
-         "object-space stability ($-$p99, higher better)",
+         f"object-space stability at {rlab} ($-$p99, higher better)",
          "paretoC_compute_vs_stability.png"),
-        ("object_sens_p99", "pose_stability",
-         "object-space sensitivity p99",
-         "pose-space stability ($-$p99, higher better)",
-         "paretoD_object_vs_pose_stability.png"),
     ]
     for xk, yk, xl, yl, fname in specs:
         sub = [p for p in pts if np.isfinite(p.get(xk, np.nan))
                and np.isfinite(p.get(yk, np.nan))]
         if len(sub) < 2:
             continue
+        # State how many configurations the panel actually rests on.  Panels
+        # differ: the task axis exists only for arms the retrieval experiment
+        # also trained, so a frontier drawn over three points must not read as
+        # authoritatively as one drawn over ten.
         p = report.plot_pareto_families(
             sub, os.path.join(out_dir, fname), x_key=xk, y_key=yk,
             x_label=xl, y_label=yl,
-            title=f"Figure: {FRONTIER_CAPTION}")
+            title=f"Figure: {FRONTIER_CAPTION} (n = {len(sub)})")
         if p:
             made.append(os.path.basename(p))
+    d = _pose_vs_object_panel(
+        pts, os.path.join(out_dir, "paretoD_object_vs_pose_stability.png"))
+    if d:
+        made.append(os.path.basename(d))
     report.write_csv(pts, os.path.join(out_dir, "pareto_points.csv"))
     return made
 
