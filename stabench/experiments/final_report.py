@@ -70,6 +70,9 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
     A2 = _load(runs["waymo_sensitivity"]["results"]) if "waymo_sensitivity" in runs else None
     A3 = _load(runs["waymo_temporal"]["results"]) if "waymo_temporal" in runs else None
     A4 = _load(runs["waymo_retrieval"]["results"]) if "waymo_retrieval" in runs else None
+    A5 = _load(runs["waymo_intervention"]["results"]) if "waymo_intervention" in runs else None
+    C = _load(runs["pcam"]["results"]) if "pcam" in runs else None
+    D = _load(runs["jetclass"]["results"]) if "jetclass" in runs else None
     B4 = _load(runs["spice_population"]["results"]) if "spice_population" in runs else None
     B1 = _load(runs["spice_energy_force"]["results"]) if "spice_energy_force" in runs else None
 
@@ -329,16 +332,61 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
     if A4:
         ms = {k: v for k, v in A4.get("methods", {}).items()
               if not k.startswith("_") and "error" not in v}
-        rows = ["| method | R@1 | R@5 | mAP | R@1 near $\\Sigma$ | "
-                "R@1 far $\\Sigma$ | margin | group evals |", "|---" * 8 + "|"]
+        rows = ["| method | R@1 | R@1 CI (track-clustered) | R@5 | mAP | "
+                "R@1 near $\\Sigma$ | R@1 far $\\Sigma$ | near/far | "
+                "group evals |", "|---" * 9 + "|"]
         for k, v in ms.items():
-            rows.append(f"| {k} | {_f(v['recall1'], 4)} | {_f(v['recall5'], 4)} | "
-                        f"{_f(v['mAP'], 4)} | {_f(v['recall1_near_sigma_sign'], 4)} | "
-                        f"{_f(v['recall1_far_sigma_sign'], 4)} | "
-                        f"{_f(v['margin'], 4)} | {v['n_group_evals']} |")
+            ci = v["recall1_ci_track_clustered"]["ci95"]
+            near, far = v["recall1_near_sigma_sign"], v["recall1_far_sigma_sign"]
+            rows.append(f"| {k} | {_f(v['recall1'], 4)} | "
+                        f"[{_f(ci[0], 4)}, {_f(ci[1], 4)}] | "
+                        f"{_f(v['recall5'], 4)} | {_f(v['mAP'], 4)} | "
+                        f"{_f(near, 4)} | {_f(far, 4)} | "
+                        f"{_f(near / far if far else float('nan'), 3)} | "
+                        f"{v['n_group_evals']} |")
+        pr = ["| comparison | R@1 difference | CI95 | bootstrap p |",
+              "|---|---|---|---|"]
+        for key, block in A4.get("methods", {}).items():
+            if key.startswith("_paired"):
+                for comp, v in block.items():
+                    pr.append(f"| {comp} | {_f(v['diff'], 4)} | "
+                              f"[{_f(v['ci95'][0], 4)}, {_f(v['ci95'][1], 4)}] | "
+                              f"{_f(v['p_bootstrap'], 3)} |")
+        rel = {k: v for k, v in ms.items() if "relaxed" in k}
+        rel_note = ""
+        if rel:
+            worst = min(rel.items(),
+                        key=lambda kv: (kv[1]["recall1_near_sigma_sign"] /
+                                        max(kv[1]["recall1_far_sigma_sign"], 1e-9)))
+            rel_note = (
+                f"\n\n**The clearest result here.** The relaxed frames buy their "
+                f"stability by collapsing, and the identity they destroy is "
+                f"concentrated **exactly where they collapse**. For "
+                f"`{worst[0]}`, Recall@1 is "
+                f"{_f(worst[1]['recall1_near_sigma_sign'], 4)} near the singular "
+                f"set against {_f(worst[1]['recall1_far_sigma_sign'], 4)} away "
+                f"from it -- a near/far ratio of "
+                f"{_f(worst[1]['recall1_near_sigma_sign'] / max(worst[1]['recall1_far_sigma_sign'], 1e-9), 3)}, "
+                f"versus roughly 0.88 for the hard selector. The trade is not a "
+                f"uniform loss of accuracy in exchange for stability; it is a "
+                f"loss of exactly the information that distinguishes objects, in "
+                f"exactly the region where the hard selector would have torn.")
         body = (f"{A4['data']['n_test_obs']:,} held-out observations, "
-                f"{A4['data']['n_test_tracks']:,} test tracks, split by log.\n\n"
-                + "\n".join(rows))
+                f"{A4['data']['n_test_tracks']:,} test tracks, **split by log** "
+                f"so no track or scene is shared with training. Query and "
+                f"positive are at least 1 s apart, so success requires "
+                f"re-identification rather than matching a near-duplicate "
+                f"neighbouring frame. Track ids are used only for labels and "
+                f"splits, never as model input. Near/far uses the sign "
+                f"stratum, which A1 identified as the one real vehicles "
+                f"approach.\n\n" + "\n".join(rows) + rel_note +
+                ("\n\n### Paired comparisons on identical queries\n\n"
+                 + "\n".join(pr) if len(pr) > 2 else "") +
+                "\n\nNote that the hard selector is statistically "
+                "indistinguishable from no canonicalization on overall "
+                "Recall@1: canonicalization does not *raise* task accuracy "
+                "here, and its value is invariance rather than accuracy -- the "
+                "same conclusion the synthetic downstream phase reached.")
     else:
         body = _missing("A4", "make -f Makefile waymo-retrieval "
                               "(python -m stabench.run waymo-retrieval)")
@@ -489,6 +537,124 @@ def build(out_root="runs", path="reports/iclr_realdata_results.md"):
     else:
         body = _missing("B1-B3", "make spice-b1")
     S.append(("7. Energy versus force", body))
+
+    # ---------------- 7b. A5 intervention ---------------------------------
+    if A5:
+        iv = A5.get("intervention_validity", {})
+        rows = ["| method | sens $\\alpha$=0 $\\to$ max | "
+                "$\\rho$(sens, $1/s_{yaw}$) | $P(|\\Delta|>90^\\circ)$ | "
+                "max $|\\Delta|$ |", "|---" * 5 + "|"]
+        for k, v in A5.get("methods", {}).items():
+            sp = v.get("spearman(sensitivity, 1/s_yaw)", {}).get("spearman")
+            rows.append(
+                f"| {k} | {_f(v.get('sensitivity_alpha0_median'), 4)} $\\to$ "
+                f"{_f(v.get('sensitivity_alphaMax_median'), 4)} | "
+                f"{_f(sp, 3)} | {_f(v.get('pose_jump_gt_90_rate'), 3)} | "
+                f"{_f(v.get('pose_jump_max_deg'), 1)} |")
+        body = (f"{A5['data']['n_objects']} well-observed objects, each swept "
+                f"through {len(A5['data']['alphas'])} levels of contiguous-wedge "
+                f"sensor occlusion. Identity is fixed **by construction** -- it "
+                f"is the same physical vehicle throughout -- so anything that "
+                f"changes is attributable to degraded geometry.\n\n"
+                + "\n".join(rows) +
+                f"\n\n### Two validity checks, both negative\n\n"
+                f"* **{iv.get('verdict_eigengap_channel', 'n/a')}**\n"
+                f"* **{iv.get('verdict_flip_specificity', 'n/a')}**\n\n"
+                f"These are reported as outcomes rather than assumed. Occluding "
+                f"one side of a vehicle leaves it elongated, so this sweep is "
+                f"not a clean intervention on the eigengap stratum, and matched "
+                f"IID thinning induces pose flips at a comparable rate "
+                f"({_f(iv.get('pose_flip_rate_occlusion'), 3)} vs "
+                f"{_f(iv.get('pose_flip_rate_iid_control'), 3)}). What the sweep "
+                f"does move is the sign channel, and in the *opposite* direction "
+                f"to the one intended.\n\n"
+                f"**What survives** is the localisation of sensitivity along the "
+                f"paths with identity held fixed. `no-canon` and "
+                f"`group-average` see identical point removal and show none of "
+                f"it, which is what rules out point count as the explanation.")
+    else:
+        body = _missing("A5", "python -m stabench.run waymo-intervention")
+    S.append(("7b. Within-track intervention (A5)", body))
+
+    # ---------------- 7c. PCam --------------------------------------------
+    if C:
+        ms = {k: v for k, v in C.get("methods", {}).items() if "error" not in v}
+        rows = ["| method | acc | AUROC | C4 consistency | rep $S$ p95 | "
+                "pred $S$ p95 | $\\rho$(rep,pred) | evals |", "|---" * 8 + "|"]
+        for k, v in ms.items():
+            rows.append(
+                f"| {k} | {_f(v['accuracy'], 4)} | {_f(v['auroc'], 4)} | "
+                f"{_f(v['c4_consistency'], 4)} | "
+                f"{_f(v['representation_sensitivity']['p95'], 4)} | "
+                f"{_f(v['prediction_sensitivity']['p95'], 4)} | "
+                f"{_f(v['masking']['spearman(rep_sens, pred_sens)']['spearman'], 3)} | "
+                f"{v['n_group_evals']} |")
+        fl = C.get("resampling_floor", {})
+        body = (f"{C['data']['n_train']:,} train / {C['data']['n_test']:,} test "
+                f"PCam patches.\n\n"
+                f"**The group is C4, for a measured reason.** Rotating an image "
+                f"by a generic angle is not an exact group action on a pixel "
+                f"grid: a rotate-then-unrotate round trip leaves "
+                f"{_f(fl.get('angle=0.4'), 4)} mean absolute error at 0.4 rad "
+                f"against an image standard deviation of "
+                f"{_f(fl.get('image_std'), 4)}, versus "
+                f"{fl.get('quarter_turn_exact', float('nan')):.1e} at a quarter "
+                f"turn. A continuous study would have measured resampling, not "
+                f"canonicalization.\n\n" + "\n".join(rows) +
+                "\n\n### Answering §18: propagate or masked?\n\n"
+                "$\\rho$(rep, pred) is the scale-free statistic: it asks "
+                "whether patches whose canonical representation is unusually "
+                "sensitive also have unusually sensitive predictions. The "
+                "pattern in the table is that **propagation tracks "
+                "amplification**. Exact C4 canonicalization does not amplify "
+                "the perturbation (representation sensitivity ~1) and its "
+                "discontinuity is largely absorbed by the network; the "
+                "continuous orientation canonicalizer amplifies it by an order "
+                "of magnitude and propagates markedly more. Exact C4 therefore "
+                "buys perfect rotation consistency at almost no sensitivity "
+                "cost -- which is a statement about the group action being "
+                "exact, not about canonicalization in general.")
+    else:
+        body = _missing("C (PCam)", "python -m stabench.run pcam")
+    S.append(("7c. Images: PatchCamelyon (Experiment C)", body))
+
+    # ---------------- 7d. JetClass ----------------------------------------
+    if D:
+        ms = {k: v for k, v in D.get("methods", {}).items() if "error" not in v}
+        rows = ["| method | $\\tau$ | acc | AUROC | perm consistency | "
+                "rep $S$ p95 | $\\rho$(rep,$1/\\Delta$) | "
+                "$\\rho$(rep,pred) |", "|---" * 8 + "|"]
+        for k, v in ms.items():
+            rows.append(
+                f"| {k} | {v.get('tau') if v.get('tau') is not None else '-'} | "
+                f"{_f(v['accuracy'], 4)} | {_f(v['auroc'], 4)} | "
+                f"{_f(v['permutation_consistency'], 4)} | "
+                f"{_f(v['representation_sensitivity']['p95'], 4)} | "
+                f"{_f(v['spearman(rep, 1/gap)']['spearman'], 3)} | "
+                f"{_f(v['spearman(rep, pred)']['spearman'], 3)} |")
+        deg = D.get("degeneracy", {})
+        sweep = deg.get("gap_threshold_sweep", [])
+        sw = " · ".join(f"$P(<${r['threshold']:.0e}$)$={r['fraction_below']:.3f}"
+                        for r in sweep)
+        body = (f"{D['data']['n_jets']:,} jets "
+                f"({D['data']['n_train']:,} train / {D['data']['n_test']:,} "
+                f"test), top-{D['data']['n_particles']} particles by $p_T$.\n\n"
+                f"**Population geometry, and the sharpest cross-domain contrast "
+                f"in this report.** The normalised tie gap has median "
+                f"{_f(deg.get('gap_median'), 6)}: {sw}. Real jets sit "
+                f"essentially *always* near the permutation singular set, "
+                f"because adjacent low-$p_T$ particles have nearly identical "
+                f"$p_T$. Waymo vehicles almost never approach their eigengap "
+                f"stratum; jets almost always approach theirs. The topology is "
+                f"the same in both cases -- what differs is how much "
+                f"probability mass the data places near the singular set, which "
+                f"is exactly the distinction the manuscript draws.\n\n"
+                f"Permuting a set is an **exact** group action, so unlike the "
+                f"image case there is no resampling floor and an invariant "
+                f"method's consistency really is 1.\n\n" + "\n".join(rows))
+    else:
+        body = _missing("D (JetClass)", "python -m stabench.run jetclass")
+    S.append(("7d. Sets: JetClass (Experiment D)", body))
 
     # ---------------- 8. Pareto ------------------------------------------
     S.append(("8. Empirical Pareto frontier",

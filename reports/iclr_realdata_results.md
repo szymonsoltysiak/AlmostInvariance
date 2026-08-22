@@ -27,9 +27,12 @@ Findings supported by the stored results below. Every number in this report is r
 | waymo_population | `runs/waymo-population-20260821-233253` | `efbc35a12a` | True | 0 |
 | waymo_sensitivity | `runs/waymo-sensitivity-20260822-015658` | `4ebe2db683` | True | 0 |
 | waymo_temporal | `runs/waymo-temporal-20260822-011404` | `efbc35a12a` | True | 0 |
-| waymo_retrieval | *not run* | - | - | - |
+| waymo_retrieval | `runs/waymo-retrieval-20260822-093331` | `70a316da97` | True | 0 |
+| waymo_intervention | `runs/waymo-intervention-20260822-092322` | `70a316da97` | True | 0 |
 | spice_population | `runs/spice-population-20260821-225951` | `efbc35a12a` | True | 0 |
 | spice_energy_force | `runs/spice-energy-force-20260822-014256` | `d27e4e6ce6` | True | 0 |
+| pcam | `runs/pcam-20260822-093612` | `70a316da97` | True | 0 |
+| jetclass | *not run* | - | - | - |
 
 ## 2. Waymo population geometry
 
@@ -138,8 +141,34 @@ The most informative panel in these figures is the point count: in the illustrat
 
 ## 5. Downstream identity / retrieval
 
-**Not yet run.** This section is intentionally empty rather than speculative. Produce it with `make -f Makefile waymo-retrieval (python -m stabench.run waymo-retrieval)`.
+101,648 held-out observations, 1,233 test tracks, **split by log** so no track or scene is shared with training. Query and positive are at least 1 s apart, so success requires re-identification rather than matching a near-duplicate neighbouring frame. Track ids are used only for labels and splits, never as model input. Near/far uses the sign stratum, which A1 identified as the one real vehicles approach.
 
+| method | R@1 | R@1 CI (track-clustered) | R@5 | mAP | R@1 near $\Sigma$ | R@1 far $\Sigma$ | near/far | group evals |
+|---|---|---|---|---|---|---|---|---|
+| no-canon | 0.4712 | [0.4413, 0.4983] | 0.5564 | 0.2302 | 0.4481 | 0.4908 | 0.913 | 1 |
+| augment | 0.3606 | [0.3334, 0.3857] | 0.4576 | 0.1498 | 0.3333 | 0.3708 | 0.899 | 1 |
+| hard-pca | 0.4619 | [0.4310, 0.4889] | 0.5371 | 0.2056 | 0.4222 | 0.4823 | 0.875 | 1 |
+| relaxed-sign(t=0.05) | 0.4145 | [0.3871, 0.4416] | 0.4942 | 0.1815 | 0.1556 | 0.4684 | 0.332 | 1 |
+| relaxed-sign(t=0.3) | 0.2688 | [0.2422, 0.2961] | 0.3581 | 0.1007 | 0.0852 | 0.3300 | 0.258 | 1 |
+| group-avg=12 | 0.3669 | [0.3395, 0.3918] | 0.4621 | 0.1587 | 0.3481 | 0.3739 | 0.931 | 12 |
+| coord-group-avg | 0.0609 | [0.0509, 0.0712] | 0.1577 | 0.0263 | 0.0519 | 0.0602 | 0.862 | 1 |
+| invariant | 0.3516 | [0.3241, 0.3776] | 0.4488 | 0.1381 | 0.3370 | 0.3654 | 0.922 | 1 |
+
+**The clearest result here.** The relaxed frames buy their stability by collapsing, and the identity they destroy is concentrated **exactly where they collapse**. For `relaxed-sign(t=0.3)`, Recall@1 is 0.0852 near the singular set against 0.3300 away from it -- a near/far ratio of 0.258, versus roughly 0.88 for the hard selector. The trade is not a uniform loss of accuracy in exchange for stability; it is a loss of exactly the information that distinguishes objects, in exactly the region where the hard selector would have torn.
+
+### Paired comparisons on identical queries
+
+| comparison | R@1 difference | CI95 | bootstrap p |
+|---|---|---|---|
+| no-canon - hard-pca | 0.0093 | [-0.0005, 0.0196] | 0.063 |
+| augment - hard-pca | -0.1013 | [-0.1128, -0.0895] | 0.000 |
+| relaxed-sign(t=0.05) - hard-pca | -0.0474 | [-0.0572, -0.0369] | 0.000 |
+| relaxed-sign(t=0.3) - hard-pca | -0.1931 | [-0.2054, -0.1783] | 0.000 |
+| group-avg=12 - hard-pca | -0.0950 | [-0.1053, -0.0835] | 0.000 |
+| coord-group-avg - hard-pca | -0.4010 | [-0.4153, -0.3869] | 0.000 |
+| invariant - hard-pca | -0.1103 | [-0.1219, -0.0988] | 0.000 |
+
+Note that the hard selector is statistically indistinguishable from no canonicalization on overall Recall@1: canonicalization does not *raise* task accuracy here, and its value is invariance rather than accuracy -- the same conclusion the synthetic downstream phase reached.
 
 ## 6. Molecular population geometry
 
@@ -204,6 +233,56 @@ Columns use the largest evaluated radius, `force_sensitivity[r=0.02]`. The radiu
 **What the controls establish.** The methods that never canonicalize -- `raw`, `augment`, `group-avg`, `invariant` -- have no canonicalization singular set to be near, so their force sensitivity should show no relationship to $s_{PCA}$. Read at the largest radius, that is what the table shows, while every canonicalization-based method is markedly higher. That contrast, rather than any single number, is what isolates the canonicalizer as the source.
 
 **Read the absolute MAEs with the budget in mind.** These are small models trained briefly under a hard GPU-memory ceiling (another job held 44 of 48 GB), so they are far from state of the art and must not be quoted as accuracy results. What the design supports is the within-method near/far ratio, the cross-method comparison of $S_F$ tails, and the localisation contrast above.
+
+## 7b. Within-track intervention (A5)
+
+10 well-observed objects, each swept through 20 levels of contiguous-wedge sensor occlusion. Identity is fixed **by construction** -- it is the same physical vehicle throughout -- so anything that changes is attributable to degraded geometry.
+
+| method | sens $\alpha$=0 $\to$ max | $\rho$(sens, $1/s_{yaw}$) | $P(|\Delta|>90^\circ)$ | max $|\Delta|$ |
+|---|---|---|---|---|
+| no-canon | 0.9997 $\to$ 0.9997 | 0.040 | n/a | n/a |
+| yaw-hard-pca | 0.9999 $\to$ 1.0000 | 0.746 | 0.126 | 180.0 |
+| yaw-relaxed-eigengap(t=0.05) | 1.0001 $\to$ 1.0009 | 0.741 | 0.126 | 180.0 |
+| yaw-relaxed-sign(t=0.05) | 1.0001 $\to$ 0.9999 | 0.398 | 0.126 | 180.0 |
+| boltzmann(eps=0.05) | 0.9984 $\to$ 0.9597 | -0.524 | n/a | n/a |
+| group-average(K=36) | 0.6058 $\to$ 0.6022 | 0.038 | n/a | n/a |
+
+### Two validity checks, both negative
+
+* **INCONCLUSIVE on the eigengap channel: occlusion does NOT move s_yaw more than matched IID thinning. A partially occluded vehicle is still elongated, so its eigengap stays large; this sweep is not a clean intervention on that stratum.**
+* **flips are NOT specific to contiguous occlusion: matched IID thinning induces them at a comparable rate, so point removal per se destabilises the selector.**
+
+These are reported as outcomes rather than assumed. Occluding one side of a vehicle leaves it elongated, so this sweep is not a clean intervention on the eigengap stratum, and matched IID thinning induces pose flips at a comparable rate (0.126 vs 0.116). What the sweep does move is the sign channel, and in the *opposite* direction to the one intended.
+
+**What survives** is the localisation of sensitivity along the paths with identity held fixed. `no-canon` and `group-average` see identical point removal and show none of it, which is what rules out point count as the explanation.
+
+## 7c. Images: PatchCamelyon (Experiment C)
+
+40,000 train / 12,000 test PCam patches.
+
+**The group is C4, for a measured reason.** Rotating an image by a generic angle is not an exact group action on a pixel grid: a rotate-then-unrotate round trip leaves 0.0533 mean absolute error at 0.4 rad against an image standard deviation of 0.2490, versus 0.0e+00 at a quarter turn. A continuous study would have measured resampling, not canonicalization.
+
+| method | acc | AUROC | C4 consistency | rep $S$ p95 | pred $S$ p95 | $\rho$(rep,pred) | evals |
+|---|---|---|---|---|---|---|---|
+| no-canon | 0.8319 | 0.9126 | 0.8181 | 1.0000 | 0.0223 | -0.006 | 1 |
+| augment-c4 | 0.7935 | 0.8796 | 0.8788 | 1.0000 | 0.0281 | 0.005 | 1 |
+| c4-hard | 0.8004 | 0.8949 | 1.0000 | 1.0000 | 0.0234 | 0.028 | 1 |
+| c4-boltzmann=0.05 | 0.7830 | 0.8782 | 1.0000 | 2.4795 | 0.0285 | 0.168 | 1 |
+| c4-boltzmann=0.5 | 0.7392 | 0.8464 | 1.0000 | 1.1126 | 0.0170 | 0.115 | 1 |
+| c4-average | 0.7412 | 0.8227 | 1.0000 | 0.5090 | 0.0114 | 0.006 | 1 |
+| c4-equivariant | 0.7978 | 0.9040 | 1.0000 | 1.0000 | 0.0206 | -0.001 | 4 |
+| cont-hard-orientation | 0.7714 | 0.8768 | 0.9152 | 11.9346 | 0.0350 | 0.241 | 1 |
+| cont-relaxed=0.1 | 0.8178 | 0.8980 | 0.8413 | 9.5808 | 0.0326 | 0.153 | 1 |
+| cont-rot-average=8 | 0.7285 | 0.7840 | 1.0000 | 0.3090 | 0.0086 | 0.028 | 1 |
+
+### Answering §18: propagate or masked?
+
+$\rho$(rep, pred) is the scale-free statistic: it asks whether patches whose canonical representation is unusually sensitive also have unusually sensitive predictions. The pattern in the table is that **propagation tracks amplification**. Exact C4 canonicalization does not amplify the perturbation (representation sensitivity ~1) and its discontinuity is largely absorbed by the network; the continuous orientation canonicalizer amplifies it by an order of magnitude and propagates markedly more. Exact C4 therefore buys perfect rotation consistency at almost no sensitivity cost -- which is a statement about the group action being exact, not about canonicalization in general.
+
+## 7d. Sets: JetClass (Experiment D)
+
+**Not yet run.** This section is intentionally empty rather than speculative. Produce it with `python -m stabench.run jetclass`.
+
 
 ## 8. Empirical Pareto frontier
 

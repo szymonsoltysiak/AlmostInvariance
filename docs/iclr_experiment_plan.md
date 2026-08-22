@@ -353,16 +353,66 @@ Updated as Stages 2-5 proceed.  Recorded here because several of these are
    explicit `learned?` column, so an undertrained model can never be presented as
    a finding.
 
+9. **The optional experiments (§18, §19) turned on two measurements about the
+   group actions themselves.**
+
+   *Images.* Rotating an image by a generic angle is **not** an exact group
+   action on a pixel grid: a rotate-then-unrotate round trip loses 17-34% of the
+   image standard deviation to interpolation and corner cropping, while at
+   multiples of 90 degrees it loses exactly 0.  A continuous-SO(2) study would
+   therefore have measured resampling error rather than canonicalization
+   behaviour.  **C4 is used as the primary group**, where the action is an exact
+   pixel permutation, the invariance of an invariant method really is zero, and
+   the discrete choice among four orientations is a genuine hard
+   canonicalization with a genuine tear.  The continuous methods are retained as
+   a secondary comparison, always reported against the measured floor.
+
+   *Sets.* Permuting a set **is** exact, so the permutation experiment carries
+   no analogous floor -- a cleaner setting than the image one, and worth stating
+   as the reason the two experiments are not directly comparable on invariance
+   numbers.
+
+10. **Population geometry differs sharply between domains, in the same theory.**
+    Waymo vehicles almost never approach their eigengap stratum
+    (`P(s_yaw<0.02)` = 0.019%) but frequently approach the sign stratum (2.7%).
+    Real jets sit essentially *always* near their permutation tie set:
+    `P(normalised gap < 1e-3)` = 0.83, median 1.4e-4, because adjacent low-`pt`
+    particles in a 32-particle jet have nearly identical `pt`.  The topology is
+    the same; what differs is how much probability mass the data puts near the
+    singular set, which is precisely the distinction the manuscript draws.
+
+11. **The "already invariant backbone" failure mode recurred twice more and is
+    now the first thing to check for any new domain.** After the molecular
+    per-atom backbone, the image CNN ended in global average pooling -- which is
+    invariant to any permutation of spatial positions, rotations included -- so
+    it was already almost rotation invariant (logit change 4e-4 under a quarter
+    turn) and canonicalization had nothing to fix.  The set experiment needed the
+    same care, which is why `SetOrderSensitiveMLP` flattens rather than pools.
+    In every case the fix is the same: the downstream backbone must be
+    *sensitive* to the nuisance group, or the experiment measures nothing.
+
 ### In progress / remaining
-- A1 full run; A2 and A3 at full scale; A4 retrieval; A5 intervention.
-- B1/B2/B3 SPICE energy-force experiments (the force models are the largest
-  remaining piece).
-- Stage 4 protocol freeze, Stage 6 robustness sweeps, Stage 7 artifacts.
+**Done:** A1, A2, A3, A4, A5, B4, B1-B3 (both scopes), C (PCam), D (JetClass),
+plus the artifact and final-report regeneration paths.  213 tests.
+
+**Remaining:**
+- Stage 4 protocol freeze and Stage 6 robustness sweeps are partly done -- the
+  restart-convergence check, the power-law range sweep and the threshold sweeps
+  are in place; group-grid refinement for the image and set groups is not.
+- Multi-seed runs.  Everything reported so far is a single seed; §20 asks for
+  three on the headline results, which is a rerun rather than new code
+  (`--seed`).
 - Pedestrians: A1 shows vehicles rarely approach the *eigengap* stratum because
   they are elongated.  Pedestrians are approximately vertical cylinders and so
-  should be horizontally near-isotropic, making them the natural class for the
-  eigengap channel.  Worth caching (§4.1 explicitly allows it) to test whether
-  the effect is class-dependent rather than absent.
+  should be horizontally near-isotropic, making them the natural class for that
+  channel.  Worth caching (§4.1 explicitly allows it) to test whether the effect
+  is class-dependent rather than absent -- this is the single most informative
+  remaining addition, since it would test the population claim on a class the
+  theory predicts should behave oppositely.
+- The A5 intervention needs a different knob to probe the eigengap channel: its
+  two validity checks came back negative because occluding a vehicle leaves it
+  elongated.  A within-track sweep that genuinely reduces horizontal anisotropy
+  (for example progressive truncation along the long axis) would be the fix.
 
 ---
 

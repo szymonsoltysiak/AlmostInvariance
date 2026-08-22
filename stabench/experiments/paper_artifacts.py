@@ -26,8 +26,11 @@ SOURCES = {
     "waymo_sensitivity": ("waymo-sensitivity-*", "waymo_sensitivity.json"),
     "waymo_temporal": ("waymo-temporal-*", "waymo_temporal.json"),
     "waymo_retrieval": ("waymo-retrieval-*", "waymo_retrieval.json"),
+    "waymo_intervention": ("waymo-intervention-*", "waymo_intervention.json"),
     "spice_population": ("spice-population-*", "spice_population.json"),
     "spice_energy_force": ("spice-energy-force-*", "spice_energy_force.json"),
+    "pcam": ("pcam-*", "pcam.json"),
+    "jetclass": ("jetclass-*", "jetclass.json"),
 }
 
 
@@ -297,6 +300,81 @@ def build(out_root="runs", report_dir="reports/artifacts", verbose=True):
     if pts:
         report.write_csv(pts, os.path.join(tab_dir, "pareto_points.csv"))
         produced["csv"].append("pareto_points.csv")
+
+    # ---------------- optional experiments -------------------------------
+    for key, fname, title in (
+            ("pcam", "pcam.json", "PCam: does the discontinuity propagate?"),
+            ("jetclass", "jetclass.json", "JetClass: sensitivity as the tie closes")):
+        if key not in runs:
+            continue
+        res = _load(runs[key]["results"])
+        ms = {k: v for k, v in res.get("methods", {}).items()
+              if isinstance(v, dict) and "error" not in v}
+        panels = {}
+        for k, v in ms.items():
+            b = v.get("bins_rep_vs_c4gap") or v.get("bins_rep_vs_gap")
+            if b:
+                panels[k] = b
+        if panels:
+            p = report.plot_failure_modes(
+                panels, os.path.join(fig_dir, f"{key}_rep_sensitivity.png"),
+                title=title)
+            if p:
+                produced["figures"].append(os.path.basename(p))
+        rows = []
+        for k, v in ms.items():
+            rows.append({
+                "method": k,
+                "accuracy": v.get("accuracy", float("nan")),
+                "auroc": v.get("auroc", float("nan")),
+                "consistency": v.get("c4_consistency",
+                                     v.get("permutation_consistency", float("nan"))),
+                "rep_sens_p95": v.get("representation_sensitivity", {}).get("p95", float("nan")),
+                "pred_sens_p95": v.get("prediction_sensitivity", {}).get("p95", float("nan")),
+                "rho_rep_vs_inv_gap": (
+                    v.get("spearman(rep_sens, 1/c4_gap)")
+                    or v.get("spearman(rep, 1/gap)") or {}).get("spearman", float("nan")),
+                "group_evals": v.get("n_group_evals", 1),
+            })
+        if rows:
+            cols = [("Method", "method"), ("Acc", "accuracy"), ("AUROC", "auroc"),
+                    ("Consistency", "consistency"),
+                    ("rep $S$ p95", "rep_sens_p95"),
+                    ("pred $S$ p95", "pred_sens_p95"),
+                    (r"$\rho$(rep,$1/s$)", "rho_rep_vs_inv_gap"),
+                    ("evals", "group_evals")]
+            with open(os.path.join(tab_dir, f"table_{key}.tex"), "w") as f:
+                f.write(report.latex_table(
+                    rows, cols,
+                    caption=f"{key}: orientation/ordering canonicalization.",
+                    label=f"tab:{key}"))
+            report.write_csv(rows, os.path.join(tab_dir, f"table_{key}.csv"))
+            produced["tables"].append(f"table_{key}.tex")
+            produced["csv"].append(f"table_{key}.csv")
+
+    # ---------------- cross-domain population geometry -------------------
+    series = {}
+    for key, npz_key, label in (
+            ("waymo_population", "s_sign", "Waymo vehicles (sign stratum)"),
+            ("waymo_population", "s_yaw", "Waymo vehicles (eigengap stratum)"),
+            ("spice_population", "s_pca", "SPICE molecules ($s_{PCA}$)"),
+            ("pcam", "c4_gap", "PCam patches (C4 gap)"),
+            ("jetclass", "gap", "JetClass jets (tie gap)")):
+        if key not in runs:
+            continue
+        for f in glob.glob(os.path.join(runs[key]["dir"], "per_example", "*.npz")):
+            z = np.load(f, allow_pickle=False)
+            if npz_key in z:
+                series[label] = z[npz_key]
+                break
+    if len(series) > 1:
+        p = report.plot_cdf(
+            series, os.path.join(fig_dir, "fig1_all_domains_singular_mass.png"),
+            xlabel="degeneracy score $s$ (domain-specific, all dimensionless)",
+            title="Figure 1: near-singular mass across all four domains",
+            thresholds=(0.001, 0.01, 0.05))
+        if p:
+            produced["figures"].append(os.path.basename(p))
 
     with open(os.path.join(report_dir, "artifact_manifest.json"), "w") as f:
         json.dump(produced, f, indent=2)
