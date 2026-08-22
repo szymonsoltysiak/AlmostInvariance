@@ -162,6 +162,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                degeneracy_score="s_yaw = (l1-l2)/(l1+l2) on horizontal covariance")
     man = RunManifest("waymo-population", cfg, seed, root=out_root)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
+    man.write()          # provenance first: a later error must not lose it
 
     d, info = load_scores(cache_dir, n_points=n_points, min_points=min_points,
                           max_observations=max_observations, seed=seed,

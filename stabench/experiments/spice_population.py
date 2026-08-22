@@ -186,6 +186,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                thresholds=list(THRESHOLDS), units=spice.UNITS)
     man = RunManifest("spice-population", cfg, seed, root=out_root)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
+    man.write()          # provenance first: a later error must not lose it
 
     # --- sampling: stratified by subset so small subsets are not swamped -----
     rng = np.random.default_rng(seed)

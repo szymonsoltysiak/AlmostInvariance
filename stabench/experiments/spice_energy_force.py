@@ -159,7 +159,7 @@ def _build(mode, group, reference, device, hidden, depth, grid_size, relax_eps=0
         return EnergyPipeline("frame_avg", bb, method=PCABoltzmannFrame(eps=eps),
                               group=group, grid_size=4)
     if mode.startswith("group-avg"):
-        k = int(mode.split("=")[1])
+        k = int(mode.split("=")[-1])
         return EnergyPipeline("group_avg", bb, group=group, grid_size=k)
     raise ValueError(mode)
 
@@ -610,6 +610,8 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                    "methods": results}, "spice_energy_force.json")
     if per_example:
         np.savez_compressed(man.path("per_example", "spice_ef.npz"), **per_example)
+
+    man.write()          # provenance first: a figure error must not lose it
 
     # --- figures ---------------------------------------------------------
     r0 = radii[len(radii) // 2]

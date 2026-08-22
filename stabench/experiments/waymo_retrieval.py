@@ -266,6 +266,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                task="same-object retrieval; track ids used only for labels")
     man = RunManifest("waymo-retrieval", cfg, seed, root=out_root)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
+    man.write()          # provenance first: a later error must not lose it
 
     data, n_logs = _load_split(cache_dir, min_points, min_track_length,
                                train_frac, seed)

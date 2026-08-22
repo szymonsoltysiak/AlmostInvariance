@@ -137,6 +137,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                                      "gradient-free, multi-restart)")
     man = RunManifest("waymo-sensitivity", cfg, seed, root=out_root)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
+    man.write()          # provenance first: a later error must not lose it
     gen = torch.Generator(device=device).manual_seed(seed)
 
     x, meta, n_logs, n_total_available = _load(

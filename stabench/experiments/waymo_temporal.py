@@ -160,6 +160,7 @@ def run(*, seed=0, device=None, out_root="runs", quick=False,
                                  "pose and any increment is estimator behaviour"))
     man = RunManifest("waymo-temporal", cfg, seed, root=out_root)
     fig_dir = os.path.dirname(man.path("figures", ".keep"))
+    man.write()          # provenance first: a later error must not lose it
 
     store = SequentialLidarObjects(cache_dir, "waymo", "2.0.1", "validation")
     logs = store.logs()
