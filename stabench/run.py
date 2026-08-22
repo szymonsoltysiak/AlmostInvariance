@@ -28,6 +28,7 @@ ICLR real-data experiments (docs/iclr_experiment_plan.md)
   waymo-temporal                  A3: natural temporal tearing (§7)
   waymo-retrieval                 A4: same-object retrieval (§8)
   waymo-intervention              A5: within-track occlusion intervention (§9)
+  waymo-class-comparison          vehicle vs pedestrian strata (§6-§8)
   h5                              H5 mixture-distribution experiment
   scaling                         scaling-law (log-log) fits
   downstream                      downstream task consequence
@@ -184,6 +185,9 @@ def main(argv=None):
     wr.add_argument("--batch", type=int, default=48)
     wr.add_argument("--methods", default=None)
 
+    wc2 = sub.add_parser("waymo-class-comparison"); _common(wc2)
+    wc2.add_argument("--max-observations", type=int, default=None)
+
     wi = sub.add_parser("waymo-intervention"); _common(wi)
     wi.add_argument("--n-paths", type=int, default=8)
     wi.add_argument("--min-points", type=int, default=800)
@@ -339,6 +343,8 @@ def main(argv=None):
         X.results_digest.build(out_root=args.out_root, path=args.path)
     elif args.cmd == "final-report":
         X.final_report.build(out_root=args.out_root, path=args.path)
+    elif args.cmd == "waymo-class-comparison":
+        X.waymo_class_comparison.run(max_observations=args.max_observations, **kw)
     elif args.cmd == "waymo-intervention":
         X.waymo_intervention.run(n_paths=args.n_paths,
                                  min_points=args.min_points,
