@@ -20,3 +20,8 @@ manuscript_v2/logs/v4/eval/
 manuscript_v2/logs/v4/ckpt/
 manuscript_v2/logs/v4/*.log
 manuscript_v2/*.pdf
+
+# review notes / agent instructions: kept locally, not tracked
+IMPORVEMENTS.md
+IMPROVEMENTS_ADDRESSED.md
+INSTRUCTIONS.md
