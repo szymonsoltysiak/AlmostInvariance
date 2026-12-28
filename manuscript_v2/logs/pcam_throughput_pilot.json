@@ -1,0 +1,63 @@
+{
+ "raw": {
+  "median_step_seconds": 0.026662633987143636,
+  "encoder_evals_per_sample": 1.0
+ },
+ "aug": {
+  "median_step_seconds": 0.01641972758807242,
+  "encoder_evals_per_sample": 1.0
+ },
+ "hard": {
+  "median_step_seconds": 0.023578530875965953,
+  "encoder_evals_per_sample": 1.0
+ },
+ "zerofade": {
+  "median_step_seconds": 0.014221785822883248,
+  "encoder_evals_per_sample": 1.0
+ },
+ "softmax_rep": {
+  "median_step_seconds": 0.014147653011605144,
+  "encoder_evals_per_sample": 1.0
+ },
+ "sparsemax_rep@1.35": {
+  "median_step_seconds": 0.014165534637868404,
+  "encoder_evals_per_sample": 1.0
+ },
+ "softmax_pred": {
+  "median_step_seconds": 0.03176765260286629,
+  "encoder_evals_per_sample": 3.99078125
+ },
+ "uniform": {
+  "median_step_seconds": 0.031804942758753896,
+  "encoder_evals_per_sample": 4.0
+ },
+ "sparsemax_pred@1.35": {
+  "median_step_seconds": 0.02439574501477182,
+  "encoder_evals_per_sample": 1.3696875
+ },
+ "smooth_pred@1.35": {
+  "median_step_seconds": 0.024351577274501324,
+  "encoder_evals_per_sample": 1.36953125
+ },
+ "randalloc@1.35": {
+  "median_step_seconds": 0.024319108109921217,
+  "encoder_evals_per_sample": 1.34875
+ },
+ "invariant2d": {
+  "median_step_seconds": 0.009937239112332463,
+  "encoder_evals_per_sample": 1.0
+ },
+ "legacy/hard": {
+  "median_step_seconds": 0.024278967874124646
+ },
+ "projection": {
+  "T_GPU_C2_hours_excl_eval": 3.711015574986555,
+  "formula": "sum over arms of N_seeds * N_updates * T_step"
+ },
+ "gpu_state": {
+  "torch": "2.16.0+cu132",
+  "cuda": "13.2",
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+  "nvidia_smi": "100 %, 49035 MiB, 97887 MiB"
+ }
+}

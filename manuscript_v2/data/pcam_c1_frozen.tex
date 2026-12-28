@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Stage C1, frozen augmentation-trained CNN (5 seeds, Protocol A). Test AUROC mean $\pm$ sd and seed-paired differences (95\% $t$-CI) against the orbit-consistent randomized allocation control at the same budget and against uniform 4-pass averaging.}
+\label{tab:pcam-c1}
+\begin{tabular}{lrrrr}
+\toprule
+method & $\mathbb{E}_{test}[N]$ & AUROC & $\Delta$ vs.\ random alloc. & $\Delta$ vs.\ uniform \\
+\midrule
+Hard $C_4$ & 1.00 & 0.9004 $\pm$ 0.0153 & -- & -- \\
+Uniform 4-pass & 4.00 & 0.9030 $\pm$ 0.0154 & -- & -- \\
+Dense softmax & 4.00 & 0.9012 $\pm$ 0.0151 & -- & -- \\
+Sparsemax @ 1.02 & 1.029 & 0.9004 $\pm$ 0.0153 & -0.0000 [-0.0001, +0.0000] & -0.0026 [-0.0038, -0.0015] \\
+Smooth $C^2$ @ 1.02 & 1.030 & 0.9004 $\pm$ 0.0153 & -0.0000 [-0.0001, +0.0000] & -0.0026 [-0.0038, -0.0015] \\
+Sparsemax @ 1.05 & 1.056 & 0.9004 $\pm$ 0.0153 & -0.0000 [-0.0001, +0.0000] & -0.0026 [-0.0038, -0.0014] \\
+Smooth $C^2$ @ 1.05 & 1.056 & 0.9004 $\pm$ 0.0153 & -0.0000 [-0.0001, +0.0000] & -0.0026 [-0.0038, -0.0014] \\
+Sparsemax @ 1.15 & 1.150 & 0.9005 $\pm$ 0.0153 & -0.0000 [-0.0002, +0.0001] & -0.0026 [-0.0037, -0.0014] \\
+Smooth $C^2$ @ 1.15 & 1.152 & 0.9005 $\pm$ 0.0153 & -0.0001 [-0.0002, +0.0001] & -0.0026 [-0.0037, -0.0014] \\
+Sparsemax @ 1.35 & 1.335 & 0.9007 $\pm$ 0.0152 & -0.0000 [-0.0002, +0.0002] & -0.0024 [-0.0036, -0.0012] \\
+Smooth $C^2$ @ 1.35 & 1.335 & 0.9007 $\pm$ 0.0152 & -0.0001 [-0.0003, +0.0002] & -0.0024 [-0.0036, -0.0012] \\
+Sparsemax @ 1.75 & 1.730 & 0.9011 $\pm$ 0.0152 & +0.0000 [-0.0003, +0.0004] & -0.0019 [-0.0031, -0.0007] \\
+Smooth $C^2$ @ 1.75 & 1.726 & 0.9011 $\pm$ 0.0152 & -0.0000 [-0.0004, +0.0003] & -0.0020 [-0.0032, -0.0008] \\
+Sparsemax @ 2.5 & 2.534 & 0.9023 $\pm$ 0.0149 & +0.0004 [-0.0002, +0.0011] & -0.0008 [-0.0018, +0.0002] \\
+Smooth $C^2$ @ 2.5 & 2.528 & 0.9021 $\pm$ 0.0150 & +0.0002 [-0.0003, +0.0008] & -0.0010 [-0.0019, -0.0000] \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize Gate G3: 300 operating points, 0 envelope violations, 0 $R_t$ bound violations. Spearman$(g, D_{\phi,\mathrm{full}})$ per seed: +0.077, +0.103, +0.107, +0.097, +0.118
+\end{table}

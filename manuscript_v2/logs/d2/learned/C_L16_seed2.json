@@ -1,0 +1,21 @@
+{
+ "mean": 0.0016824713022596679,
+ "se": 1.7885666600834172e-05,
+ "stratified_mean": 0.0016826340466894803,
+ "stratified_se": 1.757610678169053e-05,
+ "max": 0.9950144363026687,
+ "n": 2000000,
+ "certified_layer_sigma_before_rescale": [
+  0.9981709122657776,
+  0.9994739890098572,
+  0.999295175075531,
+  0.9990503191947937
+ ],
+ "lip_budget": 16,
+ "lip_empirical": 15.84228229522705,
+ "device": "cuda",
+ "train_batch": 4096,
+ "train_steps": 3000,
+ "ball_projection": true,
+ "warm_started": true
+}

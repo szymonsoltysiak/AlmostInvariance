@@ -1,0 +1,47 @@
+{
+ "4": {
+  "learned_lipnet_err": 0.014881884679198265,
+  "analytic_fixed_equator_err": 0.2113732248544693,
+  "analytic_optimal_cut_err": 0.01115354523062706,
+  "gain_over_fixed_cut": 14.203390861503213,
+  "ratio_to_analytic_optimal": 1.3342739345632793,
+  "empirical_lip_S1": 3.083972930908203,
+  "learned_cut_angle_deg_mod180": 0.017999999225139618
+ },
+ "8": {
+  "learned_lipnet_err": 0.006715707015246153,
+  "analytic_fixed_equator_err": 0.10793040692806244,
+  "analytic_optimal_cut_err": 0.005393242929130793,
+  "gain_over_fixed_cut": 16.071339426070306,
+  "ratio_to_analytic_optimal": 1.2452075872518682,
+  "empirical_lip_S1": 6.583862781524658,
+  "learned_cut_angle_deg_mod180": 179.15399169921875
+ },
+ "16": {
+  "learned_lipnet_err": 0.003302286146208644,
+  "analytic_fixed_equator_err": 0.05421862378716469,
+  "analytic_optimal_cut_err": 0.0026779728941619396,
+  "gain_over_fixed_cut": 16.418511717833148,
+  "ratio_to_analytic_optimal": 1.2331290407784656,
+  "empirical_lip_S1": 13.38135051727295,
+  "learned_cut_angle_deg_mod180": 0.35999998450279236
+ },
+ "32": {
+  "learned_lipnet_err": 0.0018774338532239199,
+  "analytic_fixed_equator_err": 0.027171669527888298,
+  "analytic_optimal_cut_err": 0.001353431143797934,
+  "gain_over_fixed_cut": 14.472770628498706,
+  "ratio_to_analytic_optimal": 1.3871661383197924,
+  "empirical_lip_S1": 26.860876083374023,
+  "learned_cut_angle_deg_mod180": 170.40597534179688
+ },
+ "64": {
+  "learned_lipnet_err": 0.0009026642655953765,
+  "analytic_fixed_equator_err": 0.013610529713332653,
+  "analytic_optimal_cut_err": 0.000688597618136555,
+  "gain_over_fixed_cut": 15.078174945094855,
+  "ratio_to_analytic_optimal": 1.310873348702711,
+  "empirical_lip_S1": 53.94670104980469,
+  "learned_cut_angle_deg_mod180": 175.84197998046875
+ }
+}

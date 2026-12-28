@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Stage C2 (Track B-Legacy, BatchNorm with a shared 500-step top-1 warm-up then frozen running statistics). Test AUROC mean $\pm$ sd over paired seeds; $\mathbb{E}[N]$ at test and encoder evaluations per training sample.}
+\label{tab:pcam-c2-legacy}
+\begin{tabular}{lrrrr}
+\toprule
+arm & seeds & $\mathbb{E}_{test}[N]$ & train evals & AUROC \\
+\midrule
+hard & 5 & 1.00 & 1.00 & 0.9129 $\pm$ 0.0090 \\
+aug & 5 & 1.00 & 1.00 & 0.9137 $\pm$ 0.0085 \\
+sparsemax pred @ 1.35 & 5 & 1.34 & 1.33 & 0.9110 $\pm$ 0.0105 \\
+uniform & 5 & 4.00 & 3.70 & 0.9251 $\pm$ 0.0137 \\
+\bottomrule
+\end{tabular}
+\end{table}

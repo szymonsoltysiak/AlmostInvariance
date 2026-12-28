@@ -1,0 +1,50 @@
+{
+ "hard": {
+  "arm": "hard",
+  "seed": 0,
+  "steps": 60,
+  "batch": 32,
+  "lr": 0.0001,
+  "optimizer": "AdamW wd=0.05, OneCycle, bf16 autocast, grad-clip 1.0",
+  "head_init_hash": "ca4d6a59e1bf4abc",
+  "minibatch_order_hash": "15a61520e6c481c6",
+  "encoder_evals_per_sample": 1.0,
+  "median_step_seconds": 0.15723741799592972,
+  "train_seconds": 11.660981084220111,
+  "final_loss": 0.3608463576436043,
+  "peak_mem_GB": 2.4116291999816895,
+  "git_sha": "021683c8f1a2665b23762577c1860624f4ca4e7f"
+ },
+ "sparsemax_pred@1.35": {
+  "arm": "sparsemax_pred@1.35",
+  "seed": 0,
+  "steps": 60,
+  "batch": 32,
+  "lr": 0.0001,
+  "optimizer": "AdamW wd=0.05, OneCycle, bf16 autocast, grad-clip 1.0",
+  "head_init_hash": "ca4d6a59e1bf4abc",
+  "minibatch_order_hash": "15a61520e6c481c6",
+  "encoder_evals_per_sample": 1.3708333333333333,
+  "median_step_seconds": 0.1861049090512097,
+  "train_seconds": 18.35233078012243,
+  "final_loss": 0.3708943870663643,
+  "peak_mem_GB": 3.4553542137145996,
+  "git_sha": "021683c8f1a2665b23762577c1860624f4ca4e7f"
+ },
+ "uniform": {
+  "arm": "uniform",
+  "seed": 0,
+  "steps": 60,
+  "batch": 32,
+  "lr": 0.0001,
+  "optimizer": "AdamW wd=0.05, OneCycle, bf16 autocast, grad-clip 1.0",
+  "head_init_hash": "ca4d6a59e1bf4abc",
+  "minibatch_order_hash": "15a61520e6c481c6",
+  "encoder_evals_per_sample": 4.0,
+  "median_step_seconds": 0.3443846716545522,
+  "train_seconds": 21.65145384008065,
+  "final_loss": 0.34875933319330216,
+  "peak_mem_GB": 7.906343460083008,
+  "git_sha": "021683c8f1a2665b23762577c1860624f4ca4e7f"
+ }
+}

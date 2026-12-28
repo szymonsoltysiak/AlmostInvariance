@@ -1,0 +1,33 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Stage E NVE, rMD17 benzene: fixed 2\,ps duration at $\Delta\tau\in\{0.25,0.5,1\}$\,fs (5 seeds $\times$ 5 initial conditions $\times$ $T\in\{100,300\}$\,K). Exploded: $|E_{tot}-E_{tot}(0)|>10$\,eV or non-finite; time to explosion is censored at 2\,ps; drift is over surviving trajectories; crossing counters use alive steps only.}
+\label{tab:e-benzene-nve}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+arm & $\Delta\tau$ & expl. & $t_{expl}$ (ps) & drift (eV) & multi-branch & transitions & $|\Delta E|$ multi & $|\Delta E|$ single & eig.\ visits \\
+\midrule
+raw aug & 0.25 & 0 & 2 & 2.82e-11 & -- & -- & -- & -- & -- \\
+raw aug & 0.5 & 0 & 2 & 1.1e-10 & -- & -- & -- & -- & -- \\
+raw aug & 1.0 & 0 & 2 & 4.41e-10 & -- & -- & -- & -- & -- \\
+hard & 0.25 & 1 & 0.345 & -- & 0 & -- & -- & 0.0189 & 0.00167 \\
+hard & 0.5 & 1 & 0.334 & -- & 0 & -- & -- & 0.0449 & 0.00227 \\
+hard & 1.0 & 1 & 0.318 & -- & 0 & -- & -- & 0.0768 & 0.00161 \\
+zerofade & 0.25 & 0.54 & 1.16 & 3.65 & 0 & -- & -- & 0.00159 & 0.0166 \\
+zerofade & 0.5 & 0.84 & 0.404 & 4.21 & 0 & -- & -- & 0.0058 & 0.0314 \\
+zerofade & 1.0 & 0.94 & 0.343 & 4.66 & 0 & -- & -- & 0.0165 & 0.00476 \\
+sparsemax & 0.25 & 0 & 2 & 0.523 & 0.00548 & 36.8 & 0.00797 & 5.55e-05 & 0.000212 \\
+sparsemax & 0.5 & 0.04 & 2 & 1.41 & 0.00953 & 34 & 0.031 & 0.000441 & 0.000203 \\
+sparsemax & 1.0 & 0.36 & 2 & 5.43 & 0.0155 & 30.3 & 0.096 & 0.00225 & 0.000191 \\
+smooth & 0.25 & 0 & 2 & 0.171 & 0.0106 & 31.9 & 0.00489 & 7.41e-05 & 0.000208 \\
+smooth & 0.5 & 0.26 & 2 & 2.72 & 0.0181 & 29.5 & 0.033 & 0.000599 & 0.00021 \\
+smooth & 1.0 & 0.54 & 1.73 & 3.04 & 0.0228 & 24.2 & 0.103 & 0.00154 & 0.000244 \\
+pair-frame ens.\ (ECSE-style) & 0.25 & 0.38 & 1.66 & 0.0354 & -- & -- & -- & -- & -- \\
+pair-frame ens.\ (ECSE-style) & 0.5 & 0.3 & 2 & 0.0132 & -- & -- & -- & -- & -- \\
+pair-frame ens.\ (ECSE-style) & 1.0 & 0.28 & 2 & 0.404 & -- & -- & -- & -- & -- \\
+dist & 0.25 & 0 & 2 & 0.000134 & -- & -- & -- & -- & -- \\
+dist & 0.5 & 0 & 2 & 0.000769 & -- & -- & -- & -- & -- \\
+dist & 1.0 & 0 & 2 & 0.00279 & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
