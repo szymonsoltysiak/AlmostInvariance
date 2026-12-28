@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Stage E, rMD17 benzene: test energy / force MAE (meV, meV/\AA), mean $\pm$ sd over seeds; $\mathbb{E}[N]$ = frame evaluations; max relative force-equivariance error.}
+\label{tab:e-benzene}
+\begin{tabular}{lrrrrr}
+\toprule
+arm & seeds & E MAE & F MAE & $\mathbb{E}[N]$ & equiv.\ err \\
+\midrule
+raw aug & 5 & 81.4 & 660 $\pm$ 0 & 1.00 & 3e+00 \\
+hard & 5 & 69.1 & 633 $\pm$ 1 & 1.00 & 3e-12 \\
+zerofade & 5 & 72.8 & 915 $\pm$ 23 & 1.00 & 3e-08 \\
+sparsemax & 5 & 65.7 & 623 $\pm$ 0 & 1.36 & 4e-12 \\
+smooth & 5 & 66.3 & 639 $\pm$ 1 & 1.34 & 1e-10 \\
+pair-frame ens.\ (ECSE-style) & 5 & 51.3 & 465 $\pm$ 9 & 99.9/132 & 2e-12 \\
+dist & 5 & 15.4 & 110 $\pm$ 3 & 1.00 & 2e-12 \\
+\emph{zero-force / constant-energy baseline} & -- & 81.4 & 660 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

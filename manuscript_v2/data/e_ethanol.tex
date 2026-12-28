@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Stage E, rMD17 ethanol: test energy / force MAE (meV, meV/\AA), mean $\pm$ sd over seeds; $\mathbb{E}[N]$ = frame evaluations; max relative force-equivariance error.}
+\label{tab:e-ethanol}
+\begin{tabular}{lrrrrr}
+\toprule
+arm & seeds & E MAE & F MAE & $\mathbb{E}[N]$ & equiv.\ err \\
+\midrule
+raw aug & 5 & 129.3 & 746 $\pm$ 9 & 1.00 & 2e+00 \\
+hard & 5 & 109.9 & 658 $\pm$ 2 & 1.00 & 3e-14 \\
+zerofade & 5 & 130.5 & 878 $\pm$ 4 & 1.00 & 4e-12 \\
+sparsemax & 5 & 109.4 & 685 $\pm$ 6 & 1.34 & 3e-14 \\
+smooth & 5 & 113.0 & 709 $\pm$ 3 & 1.35 & 3e-13 \\
+pair-frame ens.\ (ECSE-style) & 5 & 87.9 & 569 $\pm$ 9 & 71.6/72 & 2e-14 \\
+dist & 5 & 27.2 & 105 $\pm$ 2 & 1.00 & 1e-14 \\
+\emph{zero-force / constant-energy baseline} & -- & 151.6 & 875 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

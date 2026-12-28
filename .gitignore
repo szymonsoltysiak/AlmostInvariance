@@ -12,3 +12,16 @@ exp1/results/training_results.txt
 constructions.md
 # generated paper artifacts: regenerate with `make iclr-figures`
 reports/artifacts/
+
+# manuscript_v2 GPU validation: exported tables and JSON logs are tracked;
+# model checkpoints, raw eval logits, run logs and compiled PDFs stay local
+!manuscript_v2/data/
+manuscript_v2/logs/v4/eval/
+manuscript_v2/logs/v4/ckpt/
+manuscript_v2/logs/v4/*.log
+manuscript_v2/*.pdf
+
+# review notes / agent instructions: kept locally, not tracked
+IMPORVEMENTS.md
+IMPROVEMENTS_ADDRESSED.md
+INSTRUCTIONS.md

@@ -1,0 +1,17 @@
+{
+ "arm": "sparsemax_pred@1.35",
+ "seed": 2,
+ "steps": 2000,
+ "batch": 32,
+ "lr": 0.0001,
+ "optimizer": "AdamW wd=0.05, OneCycle, bf16 autocast, grad-clip 1.0",
+ "head_init_hash": "23ffd3d4384f6070",
+ "minibatch_order_hash": "0a8f9b529b0911b8",
+ "encoder_evals_per_sample": 1.37121875,
+ "median_step_seconds": 0.11334061715751886,
+ "train_seconds": 228.53878179425374,
+ "final_loss": 0.08331134759355337,
+ "peak_mem_GB": 7.906343460083008,
+ "git_sha": "021683c8f1a2665b23762577c1860624f4ca4e7f",
+ "test_auroc_native": 0.9660923501863747
+}

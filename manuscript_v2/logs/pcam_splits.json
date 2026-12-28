@@ -1,0 +1,24 @@
+{
+ "val": {
+  "split": "val",
+  "n": 8000,
+  "pos_frac": 0.5,
+  "split_hash": "fac61d84f105b00b",
+  "label_hash": "dee1b7e227cebfac"
+ },
+ "test": {
+  "split": "test",
+  "n": 32754,
+  "pos_frac": 0.5,
+  "split_hash": "67622e1ec073195b",
+  "label_hash": "88da5d87f9135162"
+ },
+ "note": "test = reused benchmark test split of the baseline study (32,754 balanced patches); thresholds are solved on val only and locked before test.",
+ "train": {
+  "split": "train",
+  "n": 262144,
+  "pos_frac": 0.5,
+  "split_hash": "aed54e23940f3368",
+  "label_hash": "0d8a30a8d61511e9"
+ }
+}

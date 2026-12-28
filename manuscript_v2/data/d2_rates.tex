@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Stage D2: fitted log--log slopes of expected orbit distortion (learned arms: vs.\ certified Lipschitz budget $L\in[4,64]$, mean $\pm$ sd over 5 seeds; analytic arms vs.\ $t$).}
+\label{tab:d2-rates}
+\begin{tabular}{lr}
+\toprule
+construction & slope \\
+\midrule
+A: $C_2$ exact 2-point (learned) & -0.82 $\pm$ 0.00 \\
+B: $C_2$ Veronese (learned) & -0.93 $\pm$ 0.00 \\
+C: $SO(2)$ Hermitian (learned) & -1.45 $\pm$ 0.02 \\
+$C_2$ analytic clip (vs.\ $a$) & -1.00 \\
+D: Hopf clip (vs.\ $t$) & 2.00 \\
+E: direct cubic vector (vs.\ $t$) & 1.97 \\
+E: attenuated eigenaxis+sign (vs.\ $t$) & 1.00 \\
+E: direct cubic vector (vs.\ empirical Lip) & -2.27 \\
+E: attenuated eigenaxis+sign (vs.\ empirical Lip) & -0.60 \\
+\bottomrule
+\end{tabular}
+\end{table}

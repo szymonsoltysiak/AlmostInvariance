@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Stage C3(i): frozen ImageNet ConvNeXt-Tiny features + $C_4$-augmented probe (5 seeds); seed-paired $\Delta$AUROC vs.\ randomized allocation at equal budget.}
+\label{tab:pcam-c3-probe}
+\begin{tabular}{lrrrr}
+\toprule
+backbone & operating point & $\mathbb{E}[N]$ & AUROC & $\Delta$ vs.\ random alloc. \\
+\midrule
+linear probe & hard & 1.00 & 0.9284 $\pm$ 0.0008 & -- \\
+linear probe & uniform & 4.00 & 0.9378 $\pm$ 0.0008 & -- \\
+linear probe & sparsemax @ 1.15 & 1.15 & 0.9290 $\pm$ 0.0008 & +0.0000 [+0.0000, +0.0000] \\
+linear probe & sparsemax @ 1.35 & 1.34 & 0.9296 $\pm$ 0.0008 & +0.0002 [+0.0001, +0.0002] \\
+linear probe & sparsemax @ 2.5 & 2.53 & 0.9345 $\pm$ 0.0007 & +0.0013 [+0.0013, +0.0014] \\
+linear probe & randalloc @ 1.35 & 1.35 & 0.9294 $\pm$ 0.0008 & -- \\
+mlp probe & hard & 1.00 & 0.8998 $\pm$ 0.0021 & -- \\
+mlp probe & uniform & 4.00 & 0.9125 $\pm$ 0.0021 & -- \\
+mlp probe & sparsemax @ 1.15 & 1.15 & 0.9004 $\pm$ 0.0021 & +0.0001 [+0.0000, +0.0002] \\
+mlp probe & sparsemax @ 1.35 & 1.34 & 0.9012 $\pm$ 0.0021 & +0.0004 [+0.0002, +0.0005] \\
+mlp probe & sparsemax @ 2.5 & 2.53 & 0.9079 $\pm$ 0.0020 & +0.0014 [+0.0008, +0.0020] \\
+mlp probe & randalloc @ 1.35 & 1.35 & 0.9009 $\pm$ 0.0020 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

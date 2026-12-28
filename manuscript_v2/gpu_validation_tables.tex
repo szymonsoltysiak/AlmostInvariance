@@ -1,0 +1,9 @@
+% Standalone compile check for the generated GPU-validation tables (Gate G6).
+% The canonical manuscript sources (main.tex, sections/) were not present on the GPU
+% machine; this wrapper only verifies that every exported table compiles.
+\documentclass{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs,amsmath,amssymb}
+\begin{document}
+\input{data/ALL_TABLES}
+\end{document}

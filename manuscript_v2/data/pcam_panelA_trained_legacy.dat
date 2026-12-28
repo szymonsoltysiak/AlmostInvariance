@@ -1,0 +1,5 @@
+# arm EN_test auroc_mean auroc_sd
+hard 1 0.912874 0.00896502
+aug 1 0.913673 0.00847616
+sparsemax_pred@1.35 1.33523 0.911014 0.010499
+uniform 4 0.925109 0.0137218

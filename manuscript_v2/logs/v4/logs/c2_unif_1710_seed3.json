@@ -1,0 +1,94 @@
+{
+ "arm": "uniform_1710steps",
+ "track": "controlled",
+ "seed": 3,
+ "steps": 1710,
+ "batch": 64,
+ "lr": 0.0003,
+ "n_train_pool": 262144,
+ "train_pool_hash": "aed54e23940f3368",
+ "minibatch_order_hash": "5386b7efc22e82ae",
+ "init_state_hash": "c79a9b5909801fb4",
+ "final_state_hash": "012e10d655cd3d52",
+ "n_params": 578978,
+ "encoder_evals_total": 437760,
+ "encoder_evals_per_sample": 4.0,
+ "train_seconds": 144.7497822092846,
+ "median_step_seconds": 0.08744081039912999,
+ "final_loss": 0.3386083021759987,
+ "loss_curve": [
+  {
+   "step": 100,
+   "loss": 0.5459861868619919
+  },
+  {
+   "step": 200,
+   "loss": 0.4820637437701225
+  },
+  {
+   "step": 300,
+   "loss": 0.4722874501347542
+  },
+  {
+   "step": 400,
+   "loss": 0.4673281052708626
+  },
+  {
+   "step": 500,
+   "loss": 0.4481208953261375
+  },
+  {
+   "step": 600,
+   "loss": 0.4430194836854935
+  },
+  {
+   "step": 700,
+   "loss": 0.43484756886959075
+  },
+  {
+   "step": 800,
+   "loss": 0.4209611964225769
+  },
+  {
+   "step": 900,
+   "loss": 0.4085535654425621
+  },
+  {
+   "step": 1000,
+   "loss": 0.38573248267173765
+  },
+  {
+   "step": 1100,
+   "loss": 0.38576620161533354
+  },
+  {
+   "step": 1200,
+   "loss": 0.3670827974379063
+  },
+  {
+   "step": 1300,
+   "loss": 0.3543125197291374
+  },
+  {
+   "step": 1400,
+   "loss": 0.36269539132714274
+  },
+  {
+   "step": 1500,
+   "loss": 0.3575442533195019
+  },
+  {
+   "step": 1600,
+   "loss": 0.3511217679083347
+  },
+  {
+   "step": 1700,
+   "loss": 0.34173653468489645
+  }
+ ],
+ "thresholds_sha256": "fd01b29c1c94a7072e81ae9bf9b3fd9cc96b91cec1a975389a9477f3ac7fdd30",
+ "git_sha": "021683c8f1a2665b23762577c1860624f4ca4e7f",
+ "legacy_bn_protocol": null,
+ "pass_equivalents": 6840.0,
+ "test_auroc_native": 0.8858385204910809
+}

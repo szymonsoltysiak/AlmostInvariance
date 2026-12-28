@@ -1,0 +1,11 @@
+# arm subset n_seeds S_random_r0.1_max S_tie_r0.1_max S_pgd_r0.1_max auroc_mean
+hard random 5 0.609073 5.08824 2.54884 0.916754
+hard low_margin 5 3.08852 5.86299 4.02515 0.916754
+sparsemax_pred@1.35 random 5 0.0568264 2.66123 3.31066 0.917641
+sparsemax_pred@1.35 low_margin 5 0.0559512 1.30072 3.8216 0.917641
+smooth_pred@1.35 random 5 0.0712851 2.83305 3.27432 0.914892
+smooth_pred@1.35 low_margin 5 0.0449814 0.345281 3.89178 0.914892
+uniform random 5 0.0381339 0.0348868 2.06618 0.921441
+uniform low_margin 5 0.0393784 0.019516 2.1125 0.921441
+randalloc@1.35 random 5 4.45003 5.09546 4.92871 0.916548
+randalloc@1.35 low_margin 5 4.20718 5.2434 4.89923 0.916548

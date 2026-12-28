@@ -1,0 +1,10 @@
+{
+ "arm": "uniform_684steps",
+ "seed": 0,
+ "steps": 684,
+ "encoder_evals_total": 87552,
+ "encoder_evals_per_sample": 4.0,
+ "pass_equivalents": 2736.0,
+ "train_seconds": 220.48639871226624,
+ "test_auroc": 0.9705591797828674
+}

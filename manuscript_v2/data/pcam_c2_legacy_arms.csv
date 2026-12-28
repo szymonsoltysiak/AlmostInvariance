@@ -1,0 +1,5 @@
+arm,n_seeds,EN_test,train_evals_per_sample,auroc_mean,auroc_sd,acc_mean
+hard,5,1,1,0.912874,0.00896502,0.803004
+aug,5,1,1,0.913673,0.00847616,0.810674
+sparsemax_pred@1.35,5,1.33523,1.33104,0.911014,0.010499,0.803597
+uniform,5,4,3.7,0.925109,0.0137218,0.820541

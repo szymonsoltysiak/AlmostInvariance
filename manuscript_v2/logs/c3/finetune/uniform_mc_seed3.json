@@ -1,0 +1,17 @@
+{
+ "arm": "uniform_mc",
+ "seed": 3,
+ "steps": 500,
+ "batch": 32,
+ "lr": 0.0001,
+ "optimizer": "AdamW wd=0.05, OneCycle, bf16 autocast, grad-clip 1.0",
+ "head_init_hash": "ea1892294f67463d",
+ "minibatch_order_hash": "e2706f0cbcc3f731",
+ "encoder_evals_per_sample": 4.0,
+ "median_step_seconds": 0.18541580205783248,
+ "train_seconds": 96.84760594321415,
+ "final_loss": 0.14704779393970965,
+ "peak_mem_GB": 7.906343460083008,
+ "git_sha": "021683c8f1a2665b23762577c1860624f4ca4e7f",
+ "test_auroc_native": 0.9633894346985635
+}

@@ -1,0 +1,17 @@
+{
+ "arm": "randalloc@1.35",
+ "seed": 0,
+ "steps": 2000,
+ "batch": 32,
+ "lr": 0.0001,
+ "optimizer": "AdamW wd=0.05, OneCycle, bf16 autocast, grad-clip 1.0",
+ "head_init_hash": "ca4d6a59e1bf4abc",
+ "minibatch_order_hash": "d7edc7bb47d794f2",
+ "encoder_evals_per_sample": 1.35184375,
+ "median_step_seconds": 0.15300599904730916,
+ "train_seconds": 312.544031706173,
+ "final_loss": 0.12631609530188143,
+ "peak_mem_GB": 4.506302356719971,
+ "git_sha": "021683c8f1a2665b23762577c1860624f4ca4e7f",
+ "test_auroc_native": 0.9591766953990823
+}
